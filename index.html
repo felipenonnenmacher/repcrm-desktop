@@ -263,7 +263,7 @@ if('serviceWorker' in navigator){
   <div class="card" style="margin-bottom:14px;border-left:3px solid #7c3aed" id="card-briefing-dia">
     <div class="ct">
       <div class="ctl"><i class="ti ti-sun-2" style="color:#f59e0b"></i>O que fazer hoje <button class="btn bp" style="margin-left:10px;padding:4px 10px" onclick="sp('hoje')"><i class="ti ti-list-check"></i> Abrir fila do dia</button></div>
-      <div style="display:flex;align-items:center;gap:8px"><span id="briefing-dia-data" style="font-size:11px;color:var(--t3);text-transform:capitalize"></span><button class="btn bs" style="padding:4px 10px;font-size:11px" onclick="gerarBriefingIA(false)" title="Analise IA de hoje (com cache do dia)"><i class="ti ti-sparkles"></i> Análise IA do dia</button></div>
+      <div style="display:flex;align-items:center;gap:8px"><span id="briefing-dia-data" style="font-size:11px;color:var(--t3);text-transform:capitalize"></span><button class="btn bs" style="padding:4px 10px;font-size:11px" onclick="gerarBriefingIA(true)" title="Analise IA de hoje (com cache do dia)"><i class="ti ti-sparkles"></i> Análise IA do dia</button></div>
     </div>
     <div id="briefing-dia-body" style="display:flex;gap:12px;flex-wrap:wrap"></div>
     <div id="ia-briefing-dia" style="margin-top:10px"></div>
