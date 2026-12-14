@@ -3541,6 +3541,7 @@ function exportarDiaAgendaGoogle(){
 // evento sem vínculo vira tarefa nova aqui. Concluído apaga o evento correspondente.
 var _gcalTokenClient=null;
 function _gcalSalvarCfg(patch){ var c=loadCfg(); Object.assign(c,patch); saveCfg(c); return c; }
+function _gcalAutoSync(){ var cfg=loadCfg(); if(cfg.gcalToken&&cfg.gcalTokenExp>Date.now()) sincronizarGoogleCalendar(); }
 function atualizarStatusGoogle(){
   var el=document.getElementById('cfg-gcal-status'); if(!el) return;
   var cfg=loadCfg();
@@ -3619,13 +3620,18 @@ function _gcalEventoDeTarefa(t){
   if(e) linhas.push('Empresa: '+e.nome);
   if(t.tipo) linhas.push('Tipo: '+t.tipo);
   linhas.push('RepCRM tarefa '+t.id);
-  var ev={summary:t.desc+(e?' ['+e.nome+']':''), description:linhas.join('\n'),
-    extendedProperties:{private:{repcrm:'1',repcrm_tarefa_id:String(t.id),repcrm_emp_id:String(t.empId||''),repcrm_cli_id:String(t.cliId||'')}}};
+  var priv={repcrm:'1',repcrm_tarefa_id:String(t.id)};
+  if(t.empId) priv.repcrm_emp_id=String(t.empId);
+  if(t.cliId) priv.repcrm_cli_id=String(t.cliId);
+  var ev={summary:(t.desc||'Lembrete')+(e?' ['+e.nome+']':''), description:linhas.join('\n'),
+    extendedProperties:{private:priv}};
   var tz=Intl.DateTimeFormat().resolvedOptions().timeZone||'America/Sao_Paulo';
-  if(t.hora){
-    var ini=new Date(t.dt+'T'+t.hora+':00');
-    var fim=new Date(ini.getTime()+60*60000);
-    ev.start={dateTime:_gcalFmtLocal(ini),timeZone:tz};
+  var hm=String(t.hora||'').match(/^(\d{1,2}):(\d{2})/);
+  var iniHora=null;
+  if(hm){ var d0=new Date(t.dt+'T'+hm[1].padStart(2,'0')+':'+hm[2]+':00'); if(!isNaN(d0.getTime())) iniHora=d0; }
+  if(iniHora){
+    var fim=new Date(iniHora.getTime()+60*60000);
+    ev.start={dateTime:_gcalFmtLocal(iniHora),timeZone:tz};
     ev.end={dateTime:_gcalFmtLocal(fim),timeZone:tz};
   } else {
     var d1=new Date(t.dt+'T12:00'); d1.setDate(d1.getDate()+1);
@@ -3689,33 +3695,40 @@ async function sincronizarGoogleCalendar(){
         if(nt){ DB.tarefas.push(nt); importados++; }
       }
     });
-    // 2) Exporta tarefas pendentes (cria/atualiza); concluída apaga o evento dela
+    // 2) Exporta tarefas pendentes (cria/atualiza); concluída apaga o evento dela.
+    // Erro num lembrete (ex.: dado inválido) não interrompe os demais nem a importação.
+    var erros=0, erroEx='';
     for(var ti=0;ti<DB.tarefas.length;ti++){
       var t=DB.tarefas[ti];
       if(!t.dt) continue;
-      var ligado=(t.gcalId&&porGcal[t.gcalId])||porTarefa[t.id]||null;
-      if(t.done){
-        if(ligado){ await _gcalFetch(token,'calendars/'+enc(calId)+'/events/'+enc(ligado.id),{method:'DELETE'}); removidos++; }
-        t.gcalId=null; t.gcalCalId=null; t.gcalUpdated=null;
-        continue;
-      }
-      var payload=_gcalEventoDeTarefa(t);
-      if(ligado){
-        if(!_gcalIgual(ligado,payload)){
-          var upd=await _gcalFetch(token,'calendars/'+enc(calId)+'/events/'+enc(ligado.id),{method:'PATCH',body:JSON.stringify(payload)});
-          atualizados++;
-          t.gcalUpdated=(upd&&upd.updated)||null;
+      try{
+        var ligado=(t.gcalId&&porGcal[t.gcalId])||porTarefa[t.id]||null;
+        if(t.done){
+          if(ligado){ await _gcalFetch(token,'calendars/'+enc(calId)+'/events/'+enc(ligado.id),{method:'DELETE'}); removidos++; }
+          t.gcalId=null; t.gcalCalId=null; t.gcalUpdated=null;
+          continue;
         }
-        t.gcalId=ligado.id; t.gcalCalId=calId;
-      } else {
-        var novo=await _gcalFetch(token,'calendars/'+enc(calId)+'/events',{method:'POST',body:JSON.stringify(payload)});
-        t.gcalId=novo.id; t.gcalCalId=calId; t.gcalUpdated=novo.updated||null; criados++;
+        var payload=_gcalEventoDeTarefa(t);
+        if(ligado){
+          if(!_gcalIgual(ligado,payload)){
+            var upd=await _gcalFetch(token,'calendars/'+enc(calId)+'/events/'+enc(ligado.id),{method:'PATCH',body:JSON.stringify(payload)});
+            atualizados++;
+            t.gcalUpdated=(upd&&upd.updated)||null;
+          }
+          t.gcalId=ligado.id; t.gcalCalId=calId;
+        } else {
+          var novo=await _gcalFetch(token,'calendars/'+enc(calId)+'/events',{method:'POST',body:JSON.stringify(payload)});
+          t.gcalId=novo.id; t.gcalCalId=calId; t.gcalUpdated=novo.updated||null; criados++;
+        }
+      }catch(eTask){
+        erros++;
+        if(!erroEx) erroEx=String((eTask&&eTask.message)||eTask).slice(0,160);
       }
     }
     salvarDB();
     if(document.getElementById('p-agenda')&&document.getElementById('p-agenda').style.display==='block') renderAgenda();
     atualizarStatusGoogle();
-    toast('Google Calendar sincronizado: '+criados+' criado(s), '+atualizados+' atualizado(s), '+importados+' importado(s), '+removidos+' removido(s) de concluídos.');
+    toast('Google Calendar sincronizado: '+criados+' criado(s), '+atualizados+' atualizado(s), '+importados+' importado(s), '+removidos+' removido(s) de concluídos'+(erros?(', '+erros+' com erro nas exportações (ex.: '+erroEx+')'):'')+'.');
   }catch(e){ toast('Sincronização Google: '+e.message); }
 }
 // ══ FIM GOOGLE CALENDAR ══
@@ -6230,6 +6243,7 @@ function salvarTarefa(){
   if(document.getElementById('p-agenda')?.style.display==='block'){
     renderAgenda();
   }
+  _gcalAutoSync();
 }
 
 function selecionarTipoTar(tipo){
@@ -6292,7 +6306,7 @@ function salvarMeta(){
 
 function toggleTar(id,el){
   const t=DB.tarefas.find(x=>x.id===id);
-  if(!t)return;t.done=!t.done;salvarDB();
+  if(!t)return;t.done=!t.done;salvarDB();_gcalAutoSync();
   el.classList.toggle('done',t.done);
   el.innerHTML=t.done?'<i class="ti ti-check" style="font-size:9px;color:#fff"></i>':'';
   const tx=el.nextElementSibling;
@@ -11637,6 +11651,7 @@ function adicionarNotaBloco(){
     empId:null, cliId:null, tipo:'geral', importante:false, done:false
   });
   salvarDB();
+  _gcalAutoSync();
   document.getElementById('bloco-nova-hora').value = '';
   document.getElementById('bloco-nova-desc').value = '';
   renderAgendaTabela();
@@ -11739,6 +11754,7 @@ function toggleTarefaAgenda(id){
   if(!t) return;
   t.done = !t.done;
   salvarDB();
+  _gcalAutoSync();
   renderAgendaTabela();
   renderAgendaMetricas();
   renderAgendaTelefonemas();
