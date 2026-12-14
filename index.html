@@ -517,7 +517,7 @@ if('serviceWorker' in navigator){
 
   <div class="g2">
     <div class="card"><div class="ct"><div class="ctl"><i class="ti ti-chart-line" style="color:var(--acc)"></i>Vendas mensais</div></div><div class="cw tall"><canvas id="cv-men" role="img" aria-label="Vendas mensais">Vendas</canvas></div></div>
-    <div class="card"><div class="ct"><div class="ctl"><i class="ti ti-trophy" style="color:var(--org)"></i>Top clientes</div></div><div id="top10"></div></div>
+    <div class="card"><div class="ct"><div class="ctl"><i class="ti ti-trophy" style="color:var(--org)"></i>Top clientes</div><select class="fi" id="dash-top-ano" style="width:105px;padding:4px 8px;font-size:12px" onchange="renderTopClientesEmp()" title="Ano do faturamento dos top clientes"></select></div><div id="top10"></div></div>
   </div>
   <div class="g2">
     <div class="card"><div class="ct"><div class="ctl"><i class="ti ti-activity" style="color:var(--grn)"></i>Atividade</div><button class="btn bs" style="padding:2px 8px;font-size:10px" onclick="renderAtividadeEmp()" title="Atualizar"><i class="ti ti-refresh"></i></button></div><div id="atividade-emp-list"></div></div>
@@ -562,6 +562,8 @@ if('serviceWorker' in navigator){
         <th class="th-sort" onclick="sortDetalheMes('rs')" style="cursor:pointer">Cliente <i class="ti ti-arrows-sort sort-ic" id="sort-det-rs"></i></th>
         <th class="th-sort" onclick="sortDetalheMes('val')" style="cursor:pointer">Valor <i class="ti ti-arrows-sort sort-ic" id="sort-det-val"></i></th>
         <th class="th-sort" onclick="sortDetalheMes('ultPed')" style="cursor:pointer">Último Pedido <i class="ti ti-arrows-sort sort-ic" id="sort-det-ultPed"></i></th>
+        <th class="th-sort" onclick="sortDetalheMes('ultFat')" style="cursor:pointer">Último Fat <i class="ti ti-arrows-sort sort-ic" id="sort-det-ultFat"></i></th>
+        <th class="th-sort" onclick="sortDetalheMes('ultVal')" style="cursor:pointer">Valor último pedido <i class="ti ti-arrows-sort sort-ic" id="sort-det-ultVal"></i></th>
         <th class="th-sort" onclick="sortDetalheMes('dias')" style="cursor:pointer">Dias sem comprar <i class="ti ti-arrows-sort sort-ic" id="sort-det-dias"></i></th>
       </tr></thead>
       <tbody id="tb-detalhe-mes"></tbody>
@@ -4184,6 +4186,52 @@ function naoAtendidoLoteEcli(){
 }
 
 // ══ EMP DASHBOARD ══
+function _pedidoMedioMes(ps, mesIdx, ano){
+  var doMes=ps.filter(function(p){
+    if(!p.dt) return false;
+    var d=new Date(p.dt+'T12:00');
+    return d.getMonth()===mesIdx && d.getFullYear()===ano;
+  });
+  var total=doMes.reduce(function(a,p){return a+(+p.val||0);},0);
+  return {media:doMes.length?total/doMes.length:0, total:total, count:doMes.length};
+}
+function _faltaMeta(cur, meta){
+  if(!meta) return null;
+  return Math.max(0, (+meta||0)-(+cur||0));
+}
+function _dashTopClientes(empId, ano){
+  var anoS=String(ano);
+  return clientesDaEmpresa(empId).map(function(c){
+    var ps=DB.pedidos.filter(function(p){return p.cliId===c.id&&p.empId===empId&&!p.cancelado&&p.dtFat&&p.dtFat.slice(0,4)===anoS;});
+    return {id:c.id, rs:c.rs, tot:ps.reduce(function(a,p){return a+(+p.valfat||0);},0), nPed:ps.length};
+  }).filter(function(c){return c.tot>0;}).sort(function(a,b){return b.tot-a.tot;}).slice(0,8);
+}
+function renderTopClientesEmp(){
+  var e=DB.empresas.find(function(x){return x.id===empAtual;}); if(!e) return;
+  var el=document.getElementById('top10'); if(!el) return;
+  var sel=document.getElementById('dash-top-ano');
+  var anoAtualS=String(new Date().getFullYear());
+  var anoSel=anoAtualS;
+  if(sel){
+    var anos=[...new Set(DB.pedidos.filter(function(p){return p.empId===empAtual&&!p.cancelado&&(p.dtFat||p.dt);}).map(function(p){return (p.dtFat||p.dt).slice(0,4);} ))].sort().reverse();
+    if(anos.indexOf(anoAtualS)<0) anos.unshift(anoAtualS);
+    var desejado=sel.value||anoAtualS;
+    sel.innerHTML=anos.map(function(y){return '<option value="'+y+'"'+(y===desejado?' selected':'')+'>'+y+'</option>';}).join('');
+    anoSel=sel.value||anos[0]||anoAtualS;
+  }
+  var top=_dashTopClientes(empAtual, anoSel);
+  if(!top.length){ el.innerHTML='<div style="color:var(--t3);font-size:12px;padding:8px 0">Nenhum faturamento em '+anoSel+'.</div>'; return; }
+  var mx=top[0].tot||1;
+  el.innerHTML=top.map(function(c,i){
+    return '<div style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:6px">'
+      +'<span style="width:16px;color:var(--t3);font-size:10px">'+(i+1)+'</span>'
+      +'<span class="lnk" onclick="abrirCli(\''+c.id+'\',\'edash\')" style="flex:1" title="'+esc(c.rs)+' · '+c.nPed+' pedido(s) faturados em '+anoSel+'">'+esc(c.rs.length>22?c.rs.slice(0,22)+'...':c.rs)+'</span>'
+      +'<span style="color:var(--t1);font-weight:600;font-size:11px">'+fmt(c.tot)+'</span>'
+      +'<div class="pbar"><div class="pfill" style="width:'+Math.round(c.tot/mx*100)+'%;background:'+e.cor+'"></div></div>'
+      +'</div>';
+  }).join('');
+}
+
 function renderEmpDash(){
   const e=DB.empresas.find(x=>x.id===empAtual);if(!e)return;
 
@@ -4224,6 +4272,7 @@ function renderEmpDash(){
   const pctFat=metaFatMes?Math.round(fatMes/metaFatMes*100):0;
 
   const pedAbertos=ps.filter(p=>!p.dtFat).length;
+  const pedMedio=_pedidoMedioMes(ps,mesIdx,anoRefDash);
 
   const corPctDash=function(p){ return p>=100?'var(--grn)':p>=70?'var(--org)':'var(--red)'; };
 
@@ -4231,14 +4280,16 @@ function renderEmpDash(){
     <div class="mc bl"><div class="mcl">Venda Mensal</div><div class="mcv">${fmt(vendaMes)}</div><div class="mcs" style="color:${corPctDash(pctVenda)}">${pctVenda}% da meta</div></div>
     <div class="mc gr"><div class="mcl">Faturamento Mensal</div><div class="mcv" style="color:var(--grn)">${fmt(fatMes)}</div><div class="mcs" style="color:${corPctDash(pctFat)}">${pctFat}% da meta</div></div>
     <div class="mc or"><div class="mcl">Pedidos em aberto</div><div class="mcv">${pedAbertos}</div><div class="mcs">aguardando faturamento</div></div>
-    <div class="mc re"><div class="mcl">Jurídico</div><div class="mcv">${ps.filter(p=>(p.pays||[]).includes('jd')).length}</div><div class="mcs ${ps.filter(p=>(p.pays||[]).includes('jd')).length>0?'dn':''}">pedidos em disputa</div></div>`;
+    <div class="mc bl"><div class="mcl">Pedido Médio</div><div class="mcv">${fmt(pedMedio.media)}</div><div class="mcs">${pedMedio.count} pedido(s) no mês</div></div>`;
 
   const cur=fatMes, met=metaFatMes, pct=pctFat;
   const mf=document.getElementById('meta-fill');
   mf.style.width=pct+'%'; mf.style.background=pct>=100?'var(--grn)':pct>=70?'var(--org)':'var(--red)';
-  document.getElementById('meta-lbl').textContent=`Fat: ${pct}% · Venda: ${pctVenda}%`;
+  const faltaFat=_faltaMeta(cur,met);
+  const faltaVenda=_faltaMeta(vendaMes,metaVendaMes);
+  document.getElementById('meta-lbl').textContent=`Fat: ${pct}%${faltaFat===null?'':faltaFat>0?' · falta '+fmt(faltaFat):' · meta atingida'} · Venda: ${pctVenda}%${faltaVenda===null?'':faltaVenda>0?' · falta '+fmt(faltaVenda):' · meta atingida'}`;
   document.getElementById('m-cur').textContent=fmt(cur);
-  document.getElementById('m-tot').textContent='Meta Fat: '+fmt(met);
+  document.getElementById('m-tot').textContent='Meta Fat: '+fmt(met)+(faltaFat===null?'':faltaFat>0?' · falta '+fmt(faltaFat):' · atingida ✓');
   // Barra de progresso da meta de VENDA (mesmo card "Progresso da meta") —
   // essa parte estava faltando aqui: os elementos existem no HTML mas nunca
   // eram atualizados, então a barra de Venda ficava sempre parada/zerada
@@ -4246,17 +4297,9 @@ function renderEmpDash(){
   const mfv=document.getElementById('meta-fill-venda');
   if(mfv){ mfv.style.width=Math.min(100,pctVenda)+'%'; mfv.style.background=pctVenda>=100?'var(--grn)':pctVenda>=70?'var(--org)':'var(--red)'; }
   const mVendaCur=document.getElementById('m-venda-cur'); if(mVendaCur) mVendaCur.textContent=fmt(vendaMes);
-  const mVendaTot=document.getElementById('m-venda-tot'); if(mVendaTot) mVendaTot.textContent='Meta V: '+fmt(metaVendaMes);
+  const mVendaTot=document.getElementById('m-venda-tot'); if(mVendaTot) mVendaTot.textContent='Meta V: '+fmt(metaVendaMes)+(faltaVenda===null?'':faltaVenda>0?' · falta '+fmt(faltaVenda):' · atingida ✓');
   const cliEmp=clientesDaEmpresa(empAtual);
-  const top=cliEmp.map(c=>({...c,tot:DB.pedidos.filter(p=>p.cliId===c.id).reduce((a,p)=>a+(p.valfat||p.val||0),0)})).sort((a,b)=>b.tot-a.tot).slice(0,8);
-  const mx=top[0]?.tot||1;
-  document.getElementById('top10').innerHTML=top.map((c,i)=>`
-    <div style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:6px">
-      <span style="width:16px;color:var(--t3);font-size:10px">${i+1}</span>
-      <span class="lnk" onclick="abrirCli('${c.id}','edash')" style="flex:1">${c.rs.length>22?c.rs.slice(0,22)+'...':c.rs}</span>
-      <span style="color:var(--t1);font-weight:600;font-size:11px">${fmt(c.tot)}</span>
-      <div class="pbar"><div class="pfill" style="width:${Math.round(c.tot/mx*100)}%;background:${e.cor}"></div></div>
-    </div>`).join('');
+  renderTopClientesEmp();
   const lem=cliEmp.filter(c=>dias(c)>(e.risco||60));
   setTimeout(()=>{
     const mCtx=document.getElementById('cv-men'); const sCtx=document.getElementById('cv-seg');
@@ -11429,6 +11472,15 @@ function sortDetalheMes(campo){
   else _detMesSort={campo:campo,dir:'asc'};
   renderDetalheMes();
 }
+function _detUltimosPorCli(ps){
+  var ultFat={}, ultObj={};
+  ps.forEach(function(x){
+    if(x.dtFat&&(!ultFat[x.cliId]||x.dtFat>ultFat[x.cliId].dtFat)) ultFat[x.cliId]=x;
+    var chave=x.dtFat||x.dt;
+    if(chave&&(!ultObj[x.cliId]||chave>((ultObj[x.cliId].dtFat||ultObj[x.cliId].dt)||''))) ultObj[x.cliId]=x;
+  });
+  return {ultFatPorCli:ultFat, ultObjPorCli:ultObj};
+}
 function renderDetalheMes(){
   var mesInput = document.getElementById('dash-mes-detalhe')?.value || '';
   var tbody = document.getElementById('tb-detalhe-mes');
@@ -11437,7 +11489,7 @@ function renderDetalheMes(){
   if(tfoot) tfoot.innerHTML='';
 
   if(!mesInput){
-    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--t3);padding:16px">Selecione um mês para ver o detalhamento.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--t3);padding:16px">Selecione um mês para ver o detalhamento.</td></tr>';
     return;
   }
 
@@ -11445,22 +11497,26 @@ function renderDetalheMes(){
   var doMes = ps.filter(function(p){ return p.dt && p.dt.slice(0,7)===mesInput; });
 
   if(!doMes.length){
-    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--t3);padding:16px">Nenhum pedido neste mês.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--t3);padding:16px">Nenhum pedido neste mês.</td></tr>';
     return;
   }
 
   // Último pedido do cliente nesta empresa (pela data do pedido) e dias desde ele
   var ultPorCli={};
   ps.forEach(function(x){ if(x.dt && (!ultPorCli[x.cliId] || x.dt>ultPorCli[x.cliId])) ultPorCli[x.cliId]=x.dt; });
+  var ults=_detUltimosPorCli(ps);
   var linhas = doMes.map(function(p){
     var c = DB.clientes.find(function(x){ return x.id===p.cliId; });
     var ultPed = ultPorCli[p.cliId]||null;
     var diasSem = ultPed ? Math.floor((Date.now()-new Date(ultPed+'T12:00'))/86400000) : null;
-    return {p:p, c:c, dt:p.dt, rs:c?c.rs:'', val:+p.val||0, ultPed:ultPed, dias:diasSem};
+    var ultFatObj=ults.ultFatPorCli[p.cliId]||null;
+    var ultObj=ults.ultObjPorCli[p.cliId]||null;
+    return {p:p, c:c, dt:p.dt, rs:c?c.rs:'', val:+p.val||0, ultPed:ultPed, dias:diasSem,
+      ultFat:ultFatObj?ultFatObj.dtFat:null, ultVal:ultObj?(+(ultObj.valfat||ultObj.val||0)):null};
   });
   var sc=_detMesSort;
   linhas.sort(function(a,b){ return compararValores(a[sc.campo], b[sc.campo], sc.dir); });
-  ['dt','rs','val','ultPed','dias'].forEach(function(k){
+  ['dt','rs','val','ultPed','ultFat','ultVal','dias'].forEach(function(k){
     var ic=document.getElementById('sort-det-'+k); if(!ic) return;
     ic.className = k===sc.campo ? 'ti ti-arrow-'+(sc.dir==='asc'?'up':'down')+' sort-ic' : 'ti ti-arrows-sort sort-ic';
     if(ic.parentElement) ic.parentElement.classList.toggle('sort-active', k===sc.campo);
@@ -11474,6 +11530,8 @@ function renderDetalheMes(){
       '<td>'+(c?'<span class="lnk" onclick="abrirCli(\''+c.id+'\',\'edash\')">'+esc(c.rs)+'</span>':'<span style="color:var(--t3)">—</span>')+'</td>'+
       '<td><b>'+fmt(p.val)+'</b></td>'+
       '<td style="color:var(--t2)">'+(l.ultPed?fmtD(l.ultPed):'—')+'</td>'+
+      '<td style="color:var(--t2)">'+(l.ultFat?fmtD(l.ultFat):'—')+'</td>'+
+      '<td><b>'+(l.ultVal!=null?fmt(l.ultVal):'—')+'</b></td>'+
       '<td style="color:'+corDias+';font-weight:600">'+(l.dias!=null?l.dias+' dias':'—')+'</td>'+
     '</tr>';
   }).join('');
@@ -11486,7 +11544,7 @@ function renderDetalheMes(){
     '<td style="padding:7px 8px;color:var(--t1)">Total de '+lblMes+'</td>'+
     '<td style="padding:7px 8px;color:var(--t2);font-weight:600">'+linhas.length+' pedido'+(linhas.length!==1?'s':'')+' · '+nCli+' cliente'+(nCli!==1?'s':'')+'</td>'+
     '<td style="padding:7px 8px;color:var(--grn)">'+fmt(total)+'</td>'+
-    '<td colspan="2" style="padding:7px 8px;color:var(--t3);font-weight:600">Ticket médio: '+fmt(linhas.length?total/linhas.length:0)+'</td>'+
+    '<td colspan="4" style="padding:7px 8px;color:var(--t3);font-weight:600">Ticket médio: '+fmt(linhas.length?total/linhas.length:0)+'</td>'+
   '</tr>';
 }
 
