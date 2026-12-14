@@ -9308,11 +9308,11 @@ function atualizarSelectSegmento(){
 // ══ FIM SEGMENTOS ══
 
 // ══ IA EMPRESA ══
-async function chamarGemini(prompt){
+async function chamarGemini(prompt, maxTokens){
   // Usa a mesma chave de Configurações → IA (Gemini ou Claude)
   const cfg=loadCfg();
   if(!(cfg.iakey||'').trim()) return '⚠️ Configure sua API Key em Configurações → IA (Gemini gratuito ou Claude).';
-  return await iaClaude(prompt, {}, 900);
+  return await iaClaude(prompt, {}, maxTokens||900);
 }
 
 function iaContextoEmpresa(){
@@ -9355,27 +9355,48 @@ function iaContextoEmpresa(){
   const topCli=cliEmp.map(c=>({
     nome:c.rs, seg:c.seg,
     total:pedEmp.filter(p=>p.cliId===c.id).reduce((a,p)=>a+(p.valfat||0),0)
-  })).sort((a,b)=>b.total-a.total).slice(0,5);
+  })).sort((a,b)=>b.total-a.total).slice(0,10);
+  // Ranking do ano atual (faturamento por ano do dtFat) para perguntas como "top 10 em 2026"
+  const topAnoAtual=cliEmp.map(c=>{
+    const ps=pedEmp.filter(p=>p.cliId===c.id&&p.dtFat&&new Date(p.dtFat+'T12:00').getFullYear()===anoAtual);
+    return {nome:c.rs, seg:c.seg, total:ps.reduce((a,p)=>a+(p.valfat||0),0), pedidos:ps.length};
+  }).filter(x=>x.total>0).sort((a,b)=>b.total-a.total).slice(0,15);
+  // Inativos com valor historico real (evita a IA inventar numeros a partir de nomes/CNPJ)
+  const maioresInativos=inativos.map(c=>{
+    const ps=pedEmp.filter(p=>p.cliId===c.id&&p.dtFat);
+    const ult=ps.length?ps.reduce((a,p)=>p.dtFat>a?p.dtFat:a,''):'';
+    return {nome:c.rs, seg:c.seg, totalHistorico:ps.reduce((a,p)=>a+(p.valfat||0),0),
+      diasSemCompra:ult?Math.floor((Date.now()-new Date(ult+'T12:00'))/86400000):null};
+  }).sort((a,b)=>b.totalHistorico-a.totalHistorico).slice(0,10);
 
-  return {empresa:e.nome, meta:e.meta||0, metaFat:e.metaFat||0,
+  return {empresa:e.nome, anoAtual:anoAtual, meta:e.meta||0, metaFat:e.metaFat||0,
     faturamentoMesAtual:fatMes, faturamentoMesmoMesAnoAnterior:fatAnoAnt,
     totalClientes:cliEmp.length, clientesInativos60d:inativos.slice(0,10).map(c=>c.rs),
-    clientesComCicloVencendo:cicloVencendo, topClientes:topCli,
+    clientesComCicloVencendo:cicloVencendo, topClientes:topCli, topClientesAnoAtual:topAnoAtual,
+    maioresInativos60dPorVolume:maioresInativos,
     pedidosEmAberto:pedEmp.filter(p=>!p.dtFat).length};
 }
 
+function _iaFmt(txt){
+  return esc(txt).replace(/^\s*#{1,6}\s*(.+)$/gm,'<b>$1</b>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>');
+}
 function iaAddMsg(tipo, txt){
   const el=document.getElementById('ia-emp-msgs'); if(!el) return;
   const div=document.createElement('div');
   div.style.cssText=`padding:8px 12px;border-radius:8px;line-height:1.5;${tipo==='usr'?'background:var(--acc);color:#fff;align-self:flex-end;max-width:80%':'background:var(--s2);color:var(--t1);align-self:flex-start;max-width:90%'}`;
-  div.innerHTML=txt.replace(/\n/g,'<br>').replace(/\*\*(.*?)\*\*/g,'<b>$1</b>');
+  div.innerHTML=_iaFmt(txt);
   el.appendChild(div);
   el.scrollTop=el.scrollHeight;
   return div;
 }
 
+var _iaEmpHist=[];
+function _iaHistTexto(){
+  return _iaEmpHist.slice(-6).map(function(m){return (m.p==='u'?'Representante: ':'Assistente: ')+String(m.t||'').slice(0,1200);}).join('\n');
+}
 function iaLimparChat(){
   const el=document.getElementById('ia-emp-msgs'); if(el) el.innerHTML='';
+  _iaEmpHist.length=0;
 }
 
 async function iaEmpresa(tipo){
@@ -9391,9 +9412,10 @@ async function iaEmpresa(tipo){
   iaAddMsg('usr', labels[tipo]);
   const loading=iaAddMsg('ia','⏳ Analisando dados...');
   try{
-    const txt=await chamarGemini(prompts[tipo]);
+    const txt=await chamarGemini(prompts[tipo], 1800);
     if(loading) loading.remove();
     iaAddMsg('ia', txt);
+    _iaEmpHist.push({p:'u',t:labels[tipo]},{p:'a',t:txt});
   }catch(err){
     if(loading) loading.remove();
     iaAddMsg('ia','❌ '+err.message);
@@ -9407,10 +9429,11 @@ async function iaEmpresaChat(msg){
   iaAddMsg('usr', msg);
   const loading=iaAddMsg('ia','⏳ Pensando...');
   try{
-    const prompt=`Você é assistente de CRM da empresa ${ctx.empresa}. Dados disponíveis:\n${JSON.stringify(ctx,null,2)}\n\nPergunta do representante: ${msg}\n\nResponda em português, de forma objetiva e prática.`;
-    const txt=await chamarGemini(prompt);
+    const prompt=`Você é assistente de CRM da empresa ${ctx.empresa}. Dados disponíveis:\n${JSON.stringify(ctx,null,2)}\n\nConversa recente (use para entender continuacoes como "mostre todos" ou "continue"; nao repita o que ja foi listado se o pedido for continuar a lista):\n${_iaHistTexto()||'(sem conversa anterior)'}\n\nPergunta do representante: ${msg}\n\nRegras: responda completo, sem cortar listas no meio. Se a pergunta for sobre top clientes de um ano especifico, use topClientesAnoAtual (campo anoAtual). Se pedir mais itens do que os que constam no contexto, liste todos os que houver e avise quantos sao. Os maiores inativos com valor real estao em maioresInativos60dPorVolume (nao invente valores a partir de nomes). Responda em português, de forma objetiva e prática.`;
+    const txt=await chamarGemini(prompt, 2500);
     if(loading) loading.remove();
     iaAddMsg('ia', txt);
+    _iaEmpHist.push({p:'u',t:msg},{p:'a',t:txt});
   }catch(err){
     if(loading) loading.remove();
     iaAddMsg('ia','❌ '+err.message);
@@ -9653,12 +9676,13 @@ function iaContextoCompleto(){
   const fatMes=DB.pedidos.filter(p=>{if(!p.dtFat)return false;const d=new Date(p.dtFat+'T12:00');return d.getMonth()===mesAtual&&d.getFullYear()===anoAtual;}).reduce((a,p)=>a+(p.valfat||0),0);
   const pedAbertos=DB.pedidos.filter(p=>!p.dtFat&&!p.cancelado);
   const topCli=DB.clientes.filter(c=>!c.encerrado).map(c=>{const t=DB.pedidos.filter(p=>p.cliId===c.id).reduce((a,p)=>a+(p.val||0),0);return{rs:c.rs,total:t,dias:dias(c)};}).sort((a,b)=>b.total-a.total).slice(0,10);
+  const topAnoAtual=DB.clientes.filter(c=>!c.encerrado).map(c=>{const ps=DB.pedidos.filter(p=>p.cliId===c.id&&p.dtFat&&new Date(p.dtFat+'T12:00').getFullYear()===anoAtual);return{rs:c.rs,total:ps.reduce((a,p)=>a+(p.valfat||0),0),pedidos:ps.length,dias:dias(c)};}).filter(x=>x.total>0).sort((a,b)=>b.total-a.total).slice(0,15);
   const cicloPorCli=DB.clientes.filter(c=>!c.encerrado).map(c=>{const ps=DB.pedidos.filter(p=>p.cliId===c.id&&p.dt).sort((a,b)=>a.dt>b.dt?1:-1);if(ps.length<2)return null;const diffs=ps.slice(1).map((p,i)=>Math.abs((new Date(p.dt)-new Date(ps[i].dt))/86400000));const med=Math.round(diffs.reduce((a,v)=>a+v,0)/diffs.length);return{rs:c.rs,ciclo:med,diasSemCompra:dias(c),vencido:dias(c)>med};}).filter(Boolean);
   return {
     hoje, empresas:DB.empresas.map(e=>e.nome), totalClientes:DB.clientes.filter(c=>!c.encerrado).length,
     totalPedidos:DB.pedidos.length, faturamentoMesAtual:fatMes,
     clientesEmRisco:emRisco.map(c=>({nome:c.rs,dias:dias(c)})).slice(0,20),
-    pedidosEmAberto:pedAbertos.length, topClientes:topCli,
+    pedidosEmAberto:pedAbertos.length, topClientes:topCli, anoAtual:anoAtual, topClientesAnoAtual:topAnoAtual,
     ciclosCompra:cicloPorCli.filter(c=>c.vencido).slice(0,15),
     tarefasPendentes:DB.tarefas.filter(t=>!t.done).length
   };
@@ -9685,7 +9709,9 @@ async function iaClaude(prompt, contexto, maxTokens=800){
     const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(body)});
     const d=await r.json();
     if(d.error) throw new Error(d.error.message||'Erro da API Gemini');
-    return d.candidates?.[0]?.content?.parts?.[0]?.text||'Sem resposta.';
+    var _txtG=d.candidates?.[0]?.content?.parts?.[0]?.text||'Sem resposta.';
+    if(d.candidates&&d.candidates[0]&&d.candidates[0].finishReason==='MAX_TOKENS') _txtG+='\n\n⚠️ Resposta cortada pelo limite — peça "continue" que eu sigo daqui.';
+    return _txtG;
   } else {
     // Claude API (Anthropic)
     const r=await fetch('https://api.anthropic.com/v1/messages',{
@@ -9700,7 +9726,9 @@ async function iaClaude(prompt, contexto, maxTokens=800){
     const d=await r.json();
     if(d.error) throw new Error(d.error.message||'Erro da API Anthropic');
     if(!d.content||!d.content[0]) throw new Error('Resposta inesperada da API');
-    return d.content[0].text||'Sem resposta.';
+    var _txtA=d.content[0].text||'Sem resposta.';
+    if(d.stop_reason==='max_tokens') _txtA+='\n\n⚠️ Resposta cortada pelo limite — peça "continue" que eu sigo daqui.';
+    return _txtA;
   }
 }
 
@@ -9712,10 +9740,10 @@ async function iaAnalisarCompleto(){
     const ctx=iaContextoCompleto();
     const txt=await iaClaude(
       'Faça uma análise completa do CRM. Inclua: 1) Situação geral do negócio, 2) Clientes em risco prioritários, 3) Oportunidades de venda imediatas, 4) Ciclos de compra com clientes vencidos, 5) Recomendações de ações para esta semana.',
-      ctx, 1200
+      ctx, 2200
     );
     document.getElementById('ia-typing')?.remove();
-    iaMsgStream('<div class="ia-msg ai">'+txt.replace(/\n/g,'<br>').replace(/\*\*(.*?)\*\*/g,'<b>$1</b>')+'</div>');
+    iaMsgStream('<div class="ia-msg ai">'+_iaFmt(txt)+'</div>');
   } catch(e){ document.getElementById('ia-typing')?.remove(); iaMsgStream('<div class="ia-msg ai">❌ '+e.message+'<br><small style="color:var(--t3)">Verifique sua API Key em Configurações → IA (Gemini: AIza... | Claude: sk-ant-...)</small></div>'); }
 }
 
@@ -9770,10 +9798,10 @@ async function iaGerarLembretes(){
     const hoje=dataISO(new Date());
     const txt=await iaClaude(
       'Com base nos ciclos de compra dos clientes, sugira lembretes específicos para os próximos 7 dias. Para cada cliente com ciclo vencido, sugira: data ideal de contato, canal (WhatsApp/e-mail/visita), e mensagem de abordagem. Liste no máximo 10 mais urgentes.',
-      ctx, 1000
+      ctx, 1800
     );
     document.getElementById('ia-typing')?.remove();
-    iaMsgStream('<div class="ia-msg ai">'+txt.replace(/\n/g,'<br>').replace(/\*\*(.*?)\*\*/g,'<b>$1</b>')+'<br><br><button onclick="iaAdicionarLembretesAuto()" class="btn bp" style="font-size:11px;padding:5px 12px;margin-top:8px"><i class="ti ti-calendar-plus"></i> Adicionar à agenda automaticamente</button></div>');
+    iaMsgStream('<div class="ia-msg ai">'+_iaFmt(txt)+'<br><br><button onclick="iaAdicionarLembretesAuto()" class="btn bp" style="font-size:11px;padding:5px 12px;margin-top:8px"><i class="ti ti-calendar-plus"></i> Adicionar à agenda automaticamente</button></div>');
   } catch(e){ document.getElementById('ia-typing')?.remove(); iaMsgStream('<div class="ia-msg ai">❌ '+e.message+'<br><small style="color:var(--t3)">Verifique sua API Key em Configurações → IA (Gemini: AIza... | Claude: sk-ant-...)</small></div>'); }
 }
 
@@ -9808,10 +9836,10 @@ async function iaLembretesRisco(){
     const ctx=iaContextoCompleto();
     const txt=await iaClaude(
       'Analise os clientes em risco e crie um plano de ação urgente. Para cada cliente crítico, sugira: qual abordagem usar, o que oferecer, e qual a probabilidade de recuperação. Priorize os 10 mais críticos.',
-      ctx, 900
+      ctx, 1800
     );
     document.getElementById('ia-typing')?.remove();
-    iaMsgStream('<div class="ia-msg ai">'+txt.replace(/\n/g,'<br>').replace(/\*\*(.*?)\*\*/g,'<b>$1</b>')+'</div>');
+    iaMsgStream('<div class="ia-msg ai">'+_iaFmt(txt)+'</div>');
   } catch(e){ document.getElementById('ia-typing')?.remove(); iaMsgStream('<div class="ia-msg ai">❌ '+e.message+'<br><small style="color:var(--t3)">Verifique sua API Key em Configurações → IA (Gemini: AIza... | Claude: sk-ant-...)</small></div>'); }
 }
 
@@ -9827,10 +9855,10 @@ async function iaEmailReativacao(){
     const ctx={...iaContextoCompleto(), clientesParaEmail:inativos};
     const txt=await iaClaude(
       'Crie e-mails de reativação personalizados para cada cliente listado em "clientesParaEmail". Cada e-mail deve ter: assunto criativo, corpo personalizado mencionando o tempo sem compra, uma oferta ou benefício para retornar, e call-to-action. Separe cada e-mail claramente.',
-      ctx, 1500
+      ctx, 2200
     );
     document.getElementById('ia-typing')?.remove();
-    iaMsgStream('<div class="ia-msg ai">'+txt.replace(/\n/g,'<br>').replace(/\*\*(.*?)\*\*/g,'<b>$1</b>')+'</div>');
+    iaMsgStream('<div class="ia-msg ai">'+_iaFmt(txt)+'</div>');
   } catch(e){ document.getElementById('ia-typing')?.remove(); iaMsgStream('<div class="ia-msg ai">❌ '+e.message+'<br><small style="color:var(--t3)">Verifique sua API Key em Configurações → IA (Gemini: AIza... | Claude: sk-ant-...)</small></div>'); }
 }
 
@@ -9859,9 +9887,9 @@ async function iaPerguntarLivre(){
   if(inp) inp.value='';
   try{
     const ctx=iaContextoCompleto();
-    const txt=await iaClaude(pergunta, ctx, 900);
+    const txt=await iaClaude(pergunta, ctx, 2200);
     document.getElementById('ia-typing')?.remove();
-    iaMsgStream('<div class="ia-msg ai">'+txt.replace(/\n/g,'<br>').replace(/\*\*(.*?)\*\*/g,'<b>$1</b>')+'</div>');
+    iaMsgStream('<div class="ia-msg ai">'+_iaFmt(txt)+'</div>');
   }catch(e){
     document.getElementById('ia-typing')?.remove();
     iaMsgStream('<div class="ia-msg ai">❌ '+e.message+'<br><small style="color:var(--t3)">Verifique sua API Key em Configurações → IA (Gemini: AIza... | Claude: sk-ant-...)</small></div>');
