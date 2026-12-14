@@ -263,9 +263,10 @@ if('serviceWorker' in navigator){
   <div class="card" style="margin-bottom:14px;border-left:3px solid #7c3aed" id="card-briefing-dia">
     <div class="ct">
       <div class="ctl"><i class="ti ti-sun-2" style="color:#f59e0b"></i>O que fazer hoje <button class="btn bp" style="margin-left:10px;padding:4px 10px" onclick="sp('hoje')"><i class="ti ti-list-check"></i> Abrir fila do dia</button></div>
-      <span id="briefing-dia-data" style="font-size:11px;color:var(--t3);text-transform:capitalize"></span>
+      <div style="display:flex;align-items:center;gap:8px"><span id="briefing-dia-data" style="font-size:11px;color:var(--t3);text-transform:capitalize"></span><button class="btn bs" style="padding:4px 10px;font-size:11px" onclick="gerarBriefingIA(false)" title="Analise IA de hoje (com cache do dia)"><i class="ti ti-sparkles"></i> Análise IA do dia</button></div>
     </div>
     <div id="briefing-dia-body" style="display:flex;gap:12px;flex-wrap:wrap"></div>
+    <div id="ia-briefing-dia" style="margin-top:10px"></div>
   </div>
 
   <!-- Assistente IA -->
@@ -451,6 +452,7 @@ if('serviceWorker' in navigator){
     </div>
     <div class="pa">
       <button class="btn bs" id="btn-wpp"><i class="ti ti-brand-whatsapp"></i></button>
+      <button class="btn bs" id="btn-ia-cli" onclick="iaResumoCliente(cliAtual)" title="Resumo IA e próximo passo deste cliente"><i class="ti ti-sparkles"></i> Resumo IA</button>
       <button class="btn bs" id="btn-mail"><i class="ti ti-mail"></i></button>
       <button class="btn bs" id="btn-maps"><i class="ti ti-map-pin"></i> Mapa</button>
       <button class="btn bs" id="btn-tel"><i class="ti ti-phone"></i></button>
@@ -471,6 +473,7 @@ if('serviceWorker' in navigator){
     <!-- Coluna direita: Resumo + Lembretes -->
     <div>
       <div class="card"><div class="ct">Resumo</div><div class="mg2" id="cd-res"></div></div>
+      <div class="card"><div class="ct"><div class="ctl"><i class="ti ti-sparkles" style="color:#7c3aed"></i> Resumo IA / próximo passo</div></div><div id="cd-ia" style="font-size:var(--fs-sm);color:var(--t2);line-height:1.55">Clique em <b>Resumo IA</b> (acima) para gerar um resumo deste cliente com o próximo passo e uma mensagem pronta.</div></div>
       <div class="card"><div class="ct"><div class="ctl"><i class="ti ti-bell" style="color:var(--org)"></i>Lembretes / Tarefas</div><button class="btn bs" style="padding:3px 9px;font-size:11px" onclick="om('mTar')"><i class="ti ti-plus"></i></button></div><div id="cd-lembretes"></div></div>
       <div class="card"><div class="ct"><div class="ctl"><i class="ti ti-history" style="color:var(--acc)"></i>Histórico de contatos</div></div><div id="hist-obs" style="display:flex;flex-direction:column;gap:6px;max-height:260px;overflow-y:auto"></div></div>
     </div>
@@ -2089,6 +2092,8 @@ if('serviceWorker' in navigator){
   <div id="res-opcoes" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px"></div>
   <div id="res-dias-box" style="display:none;align-items:center;gap:8px;margin-bottom:8px;font-size:var(--fs-sm)">Voltar a falar em <input class="fi" id="res-dias" type="number" min="1" style="width:70px"> dias
     <span style="display:flex;gap:4px"><span class="fila-chip" onclick="document.getElementById('res-dias').value=3">3</span><span class="fila-chip" onclick="document.getElementById('res-dias').value=7">7</span><span class="fila-chip" onclick="document.getElementById('res-dias').value=15">15</span><span class="fila-chip" onclick="document.getElementById('res-dias').value=30">30</span></span></div>
+  <div class="fg"><label class="fl">Relato da visita/conversa (a IA sugere o resultado)</label><textarea class="fi" id="res-relato" rows="3" style="resize:vertical" placeholder="Cole ou digite o relato... Ex.: falei com a Maria, ainda tem estoque p/ uns 20 dias; volto na sexta com o catálogo novo"></textarea>
+  <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><button class="btn bs" style="padding:4px 10px;font-size:11px" onclick="sugerirResultadoIA()"><i class="ti ti-sparkles"></i> Sugerir com IA</button><span id="res-ia-status" style="font-size:var(--fs-xs);color:var(--t3)"></span></div></div>
   <div class="fg"><label class="fl">Observação (opcional)</label><input class="fi" id="res-obs" placeholder="Ex.: pediu catálogo de verão; comprador de férias até dia 10" onkeydown="if(event.key==='Enter')salvarResultado()"></div>
   <label style="display:flex;gap:7px;align-items:center;font-size:var(--fs-sm);color:var(--t2);margin:2px 0 4px;cursor:pointer"><input type="checkbox" id="res-gps" onchange="if(this.checked)pedirGpsRes()"> 📍 Registrar minha localização (check-in da visita)</label>
   <div id="res-gps-status" style="font-size:var(--fs-xs);color:var(--t3);margin:0 0 6px"></div>
@@ -9412,6 +9417,67 @@ async function iaEmpresaChat(msg){
   }
 }
 // ══ FIM IA EMPRESA ══
+// ══ IA NO CLIENTE (resumo + próximo passo, com dados calculados pelo sistema) ══
+function _iaContextoCliente(c){
+  var ctxEmp=cliEmpCtx();
+  var empIds=ctxEmp?[ctxEmp]:[...new Set(DB.pedidos.filter(function(p){return p.cliId===c.id&&!p.cancelado;}).map(function(p){return p.empId;}))];
+  if(!empIds.length&&c.empId) empIds=[c.empId];
+  var I=null; try{ I=indiceVendas(); }catch(e){}
+  var porEmpresa=empIds.map(function(eid){
+    var peds=DB.pedidos.filter(function(p){return p.cliId===c.id&&p.empId===eid&&!p.cancelado;});
+    var fats=peds.filter(function(p){return p.dtFat;}).sort(function(a,b){return b.dtFat.localeCompare(a.dtFat);});
+    var par=(I&&I.pares)?I.pares[c.id+'|'+eid]:null;
+    return {empresa:_nomeEmp(eid), diasSemCompraFaturada:diasSemCompraEmp(c,eid), ultimoFaturamento:fats.length?fats[0].dtFat:null,
+      pedidos:peds.length, ticketMedio:par?Math.round(par.ticket||0):null, cicloMedioDias:(par&&par.interv)||null,
+      encerradoNestaEmpresa:encerradoEmp(c,eid)};
+  });
+  var ultimosPedidos=DB.pedidos.filter(function(p){return p.cliId===c.id&&!p.cancelado;})
+    .sort(function(a,b){return ((b.dtFat||b.dt||'').localeCompare(a.dtFat||a.dt||''));}).slice(0,3)
+    .map(function(p){return {data:p.dtFat||p.dt||'', num:p.num||'', valor:Math.round(p.valfat||p.val||0), empresa:_nomeEmp(p.empId)};});
+  var hist=contatosCliente(c).slice(0,5).map(function(h){return {data:h.iso||'', canal:h.canal||'', resultado:h.resultadoTxt||h.resultado||'', texto:String(h.txt||'').slice(0,180)};});
+  var tarefas=DB.tarefas.filter(function(t){return t.cliId===c.id&&!t.done;})
+    .sort(function(a,b){return (a.dt||'').localeCompare(b.dt||'');}).slice(0,5)
+    .map(function(t){return {desc:t.desc, dt:t.dt||'', hora:t.hora||''};});
+  return {cliente:c.rs, comprador:c.comp||'', cidade:[c.cid,c.uf].filter(Boolean).join('/'), segmento:c.seg||'', rede:c.rede||'',
+    observacao:String(c.obs||'').slice(0,300), encerradoGlobal:!!c.encerrado, situacaoGlobal:getSit(c,null,null),
+    empresas:porEmpresa, ultimosPedidos:ultimosPedidos, ultimosContatos:hist, tarefasAbertas:tarefas};
+}
+var _iaCliMsg='';
+async function iaResumoCliente(id){
+  var alvoId=id||cliAtual;
+  var c=DB.clientes.find(function(x){return x.id===alvoId;}); if(!c) return;
+  var el=document.getElementById('cd-ia'); if(!el) return;
+  var cfg=loadCfg();
+  if(!(cfg.iakey||'').trim()){ toast('Configure sua API Key em Configurações → IA para usar o Resumo IA.'); return; }
+  el.innerHTML='🔄 Analisando cliente, contatos e mix…';
+  _iaCliMsg='';
+  try{
+    var ctx=_iaContextoCliente(c);
+    var cache={}; try{ cache=await mixCarregar(c); }catch(eMix){}
+    try{
+      var R=mixResumo(cache||{}, cliEmpCtx()||undefined);
+      ctx.mix={ultimaCompraMix:R.ult?{data:R.ult.dt, pecas:R.ult.pecas, empresa:_nomeEmp(R.ult.e)}:null,
+        topSegmentos:Object.keys(R.tot.seg||{}).sort(function(a,b){return R.tot.seg[b]-R.tot.seg[a];}).slice(0,5).map(function(k){return k+': '+R.tot.seg[k];}),
+        topLicencas:Object.keys(R.tot.lic||{}).sort(function(a,b){return R.tot.lic[b]-R.tot.lic[a];}).slice(0,5).map(function(k){return k+': '+R.tot.lic[k];})};
+    }catch(eMix2){ ctx.mix=null; }
+    var txt=await iaClaude('Responda SOMENTE com um JSON valido, sem markdown, neste formato: {"resumo":"2 linhas no maximo sobre o cliente agora","proximo_passo":"1 acao concreta com canal e prazo sugerido","mensagem":"mensagem curta de WhatsApp pronta para enviar, sem placeholders"}. Use apenas os dados fornecidos; nao invente numeros, datas ou promessas.', ctx, 800);
+    var m=String(txt||'').match(/\{[\s\S]*\}/);
+    var obj=null; try{ obj=m?JSON.parse(m[0]):null; }catch(eP){}
+    if(!obj||!obj.resumo) throw new Error('A IA nao retornou no formato esperado — tente de novo.');
+    _iaCliMsg=String(obj.mensagem||'');
+    var html='<div><b style="color:var(--t1)">Resumo:</b> '+esc(obj.resumo)+'</div>'
+      +'<div style="margin-top:5px"><b style="color:var(--t1)">Próximo passo:</b> '+esc(obj.proximo_passo||'—')+'</div>';
+    if(_iaCliMsg) html+='<div style="margin-top:8px"><button class="btn bs" style="padding:4px 10px;font-size:11px" onclick="enviarMsgIaCliente()"><i class="ti ti-brand-whatsapp"></i> Abrir mensagem pronta no WhatsApp</button></div>';
+    el.innerHTML=html;
+  }catch(e){
+    el.innerHTML='<span style="color:var(--red)">❌ '+esc(e.message||String(e))+'</span>';
+  }
+}
+function enviarMsgIaCliente(){
+  var c=DB.clientes.find(function(x){return x.id===cliAtual;});
+  if(!c||!_iaCliMsg) return;
+  abrirWhatsApp(telWpp(c), _iaCliMsg);
+}
 function renderCicloVencido(){
   const el=document.getElementById('ciclo-vencido-list');
   if(!el) return;
@@ -9651,6 +9717,48 @@ async function iaAnalisarCompleto(){
     document.getElementById('ia-typing')?.remove();
     iaMsgStream('<div class="ia-msg ai">'+txt.replace(/\n/g,'<br>').replace(/\*\*(.*?)\*\*/g,'<b>$1</b>')+'</div>');
   } catch(e){ document.getElementById('ia-typing')?.remove(); iaMsgStream('<div class="ia-msg ai">❌ '+e.message+'<br><small style="color:var(--t3)">Verifique sua API Key em Configurações → IA (Gemini: AIza... | Claude: sk-ant-...)</small></div>'); }
+}
+
+async function gerarBriefingIA(forcar){
+  var el=document.getElementById('ia-briefing-dia'); if(!el) return;
+  var hoje=dataISO(new Date());
+  try{
+    var cache=JSON.parse(localStorage.getItem('repcrm_ia_briefing')||'null');
+    if(!forcar&&cache&&cache.dt===hoje&&cache.html){ el.innerHTML=cache.html; return; }
+  }catch(e){}
+  var cfg=loadCfg();
+  if(!(cfg.iakey||'').trim()){ toast('Configure sua API Key em Configurações → IA para usar a análise IA.'); return; }
+  el.innerHTML='<div style="font-size:var(--fs-sm);color:var(--t3)">🔄 Analisando o dia…</div>';
+  try{
+    var ctx=iaContextoCompleto();
+    var filaTop=[];
+    try{ filaTop=montarFila().slice(0,5).map(function(it){
+      if(it.tipoAlvo!=='cli') return null;
+      return {cliente:it.cli.rs, empresas:it.empIds.map(_nomeEmp), valor:Math.round(it.valor||0),
+        motivos:it.motivos.map(function(m){return FILA_TIPOS[m.tipo]?FILA_TIPOS[m.tipo].rot:m.tipo;})};
+    }).filter(Boolean); }catch(eF){}
+    ctx.filaPrioritaria=filaTop;
+    var txt=await iaClaude(
+      'Faça o BRIEFING DO DIA do representante em no máximo 6 linhas curtas: 1) foco principal de hoje, 2) até 3 clientes prioritários com o motivo (use filaPrioritaria, nao invente numeros), 3) uma ação concreta para fechar o dia. Direto, sem enrolação.',
+      ctx, 900);
+    var hora=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+    var html='<div style="border-top:1px solid var(--bdr);padding-top:10px;font-size:var(--fs-sm);color:var(--t2);line-height:1.55">'
+      +'<b style="color:var(--t1)">✦ Análise IA de hoje</b> <span style="color:var(--t3)">(gerada às '+hora+' — clique de novo para atualizar)</span><br>'
+      +esc(txt||'').replace(/\*\*(.*?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>')+'</div>';
+    if(filaTop.length){
+      html+='<div style="margin-top:8px;display:flex;flex-direction:column;gap:5px">';
+      montarFila().slice(0,3).forEach(function(it){
+        if(it.tipoAlvo!=='cli') return;
+        html+='<div style="display:flex;align-items:center;gap:8px;font-size:var(--fs-sm)"><span style="flex:1;color:var(--t2)"><b style="color:var(--t1)">'+esc(it.cli.rs)+'</b> — '+esc(it.motivos.map(function(m){return FILA_TIPOS[m.tipo]?FILA_TIPOS[m.tipo].rot:'';}).filter(Boolean).join(', '))+'</span>'
+          +'<button class="btn bs" style="padding:3px 9px;font-size:11px" onclick="abrirWppDireto(\''+it.cli.id+'\')"><i class="ti ti-brand-whatsapp"></i> Mensagem</button></div>';
+      });
+      html+='<button class="btn bs" style="align-self:flex-start;padding:4px 10px;font-size:11px" onclick="sp(\'hoje\')"><i class="ti ti-list-check"></i> Abrir fila do dia completa</button></div>';
+    }
+    el.innerHTML=html;
+    try{ localStorage.setItem('repcrm_ia_briefing', JSON.stringify({dt:hoje, html:html})); }catch(e){}
+  }catch(e){
+    el.innerHTML='<div style="font-size:var(--fs-sm);color:var(--red)">❌ '+esc(e.message||String(e))+'</div>';
+  }
 }
 
 async function iaGerarLembretes(){
@@ -10147,6 +10255,12 @@ function renderBriefingDia(){
     tile(semNF,'Pedidos aguardando NF','var(--org)',"document.getElementById(&quot;lista-sem-nf&quot;)?.scrollIntoView({behavior:&quot;smooth&quot;})")+
     tile(parcVenc,'Parcelas vencidas','var(--red)')+
     tile(orcVenc,'Orçamentos vencendo','var(--org)');
+  // Análise IA do dia já gerada hoje (cache local, sem nova chamada de API)
+  try{
+    var _cacheIA=JSON.parse(localStorage.getItem('repcrm_ia_briefing')||'null');
+    var _elIA=document.getElementById('ia-briefing-dia');
+    if(_cacheIA&&_cacheIA.dt===hojeStr&&_elIA) _elIA.innerHTML=_cacheIA.html||'';
+  }catch(e){}
 }
 // ══ FIM BRIEFING DO DIA ══
 
@@ -12338,6 +12452,7 @@ function abrirResultado(idx, canal, depoisMsg){
   document.getElementById('res-alvo').textContent=it.tipoAlvo==='cli'?it.cli.rs:(it.lead.empresa||it.lead.nome);
   document.getElementById('res-canal').value=canal||'WhatsApp';
   document.getElementById('res-obs').value='';
+  { var _relEl=document.getElementById('res-relato'); if(_relEl) _relEl.value=''; var _stIA=document.getElementById('res-ia-status'); if(_stIA) _stIA.textContent=''; }
   document.getElementById('res-dias').value='7';
   _resGps=null;
   var cbGps=document.getElementById('res-gps'), stGps=document.getElementById('res-gps-status'), selCanal=document.getElementById('res-canal');
@@ -12357,6 +12472,37 @@ function escolherResultado(k){
   box.style.display=(k==='retornar'||k==='semestoque')?'flex':'none';
   if(k==='semestoque') document.getElementById('res-dias').value='15';
   if(k==='retornar') document.getElementById('res-dias').value='7';
+}
+async function sugerirResultadoIA(){
+  var relatoEl=document.getElementById('res-relato');
+  var st=document.getElementById('res-ia-status');
+  var setSt=function(t){ if(st) st.textContent=t; };
+  var relato=relatoEl?relatoEl.value.trim():'';
+  if(!relato){ toast('Cole ou digite o relato da visita/conversa primeiro.'); return; }
+  var cfg=loadCfg();
+  if(!(cfg.iakey||'').trim()){ toast('Configure sua API Key em Configurações → IA para usar a sugestão.'); return; }
+  setSt('Analisando relato…');
+  try{
+    var txt=await iaClaude('Analise o relato de contato com um cliente lojista e responda SOMENTE um JSON valido, sem markdown, neste formato: {"resultado":"pedido|retornar|semestoque|naoatendeu|seminteresse","dias":7,"canal":"Visita|WhatsApp|Ligação|E-mail","obs":"resumo curto do atendimento em ate 180 caracteres"}. Regras: resultado=pedido somente se houve pedido fechado; dias = em quantos dias voltar a falar (7 se nao aplicavel); canal = canal usado no contato relatado. Relato: '+relato, {}, 500);
+    var m=String(txt||'').match(/\{[\s\S]*\}/);
+    var obj=null; try{ obj=m?JSON.parse(m[0]):null; }catch(eP){}
+    if(!obj||!RESULTADOS[obj.resultado]) throw new Error('nao consegui interpretar o relato — preencha o resultado manualmente.');
+    escolherResultado(obj.resultado);
+    var diasR=Math.max(1,Math.min(90,parseInt(obj.dias)||7));
+    if(obj.resultado==='retornar'||obj.resultado==='semestoque') document.getElementById('res-dias').value=String(diasR);
+    var canais=['WhatsApp','Ligação','Visita','E-mail'];
+    if(canais.indexOf(obj.canal)>=0){
+      var sel=document.getElementById('res-canal'); sel.value=obj.canal;
+      if(obj.canal==='Visita'){ var cbG=document.getElementById('res-gps'); if(cbG&&!cbG.checked){ cbG.checked=true; pedirGpsRes(); } }
+    }
+    var obsEl=document.getElementById('res-obs');
+    var resumoObs=String(obj.obs||'').trim().slice(0,240)||relato.slice(0,240);
+    if(obsEl){ var atual=obsEl.value.trim(); obsEl.value=(atual&&resumoObs.indexOf(atual)<0)?(resumoObs+' — '+atual):(atual||resumoObs); }
+    setSt('Sugestão da IA: '+RESULTADOS[obj.resultado].rot.replace('…',' '+diasR+' dias')+' — confira e clique Salvar.');
+  }catch(e){
+    setSt('');
+    toast('IA: '+(e.message||e));
+  }
 }
 function salvarResultado(){
   var R=_resAtual; if(!R||!R.res){ toast('Escolha o resultado do contato'); return; }
