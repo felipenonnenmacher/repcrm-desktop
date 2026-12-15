@@ -4658,7 +4658,7 @@ function buildPedTabelaEmpresa(ps){
         '<td style="padding:6px 8px;color:'+corFat+';font-size:11px">'+(p.dtFat?fmtD(p.dtFat):'Em aberto')+'</td>'+
         '<td style="padding:6px 8px;color:var(--t1);text-align:right;font-weight:600">'+(p.valfat?fmt(p.valfat):'—')+'</td>'+
         '<td style="padding:6px 8px;color:var(--t1)">'+(p.parc||1)+'x '+(fatSim?'<span style="font-size:9px;color:var(--grn)">+FAT</span>':'')+'</td>'+
-        '<td style="padding:6px 8px;text-align:right"><button class="btn bs" style="padding:2px 7px;font-size:10px" onclick="abrirEditPedido(\''+p.id+'\')"><i class="ti ti-pencil"></i></button> '+
+        '<td style="padding:6px 8px;text-align:right"><button class="btn bs" style="padding:2px 7px;font-size:10px" onclick="abrirEditPedido(\''+p.id+'\')"><i class="ti ti-pencil"></i></button> '+_btnRastrear(p)+
         '<button class="btn bs" style="padding:2px 7px;font-size:10px;color:var(--acc);border-color:var(--acc)" onclick="enviarSAC(\''+p.id+'\')" title="SAC"><i class="ti ti-headset"></i></button></td>'+
       '</tr>';
     }).join('')+'</tbody></table>';
@@ -4688,7 +4688,7 @@ function buildPedTabela(ps,mini){
           <td style="padding:6px 8px;color:${cor};font-size:11px">${p.dtFat?fmtD(p.dtFat):'Em aberto'}</td>
           <td style="padding:6px 8px;color:var(--t1);text-align:right;font-weight:600">${p.valfat?fmt(p.valfat):'—'}</td>
           <td style="padding:6px 8px;color:var(--t1)">${p.parc||1}x ${fatSim?'<span style="font-size:9px;color:var(--grn)">+FAT</span>':''}</td>
-          <td style="padding:6px 8px;text-align:right"><button class="btn bs" style="padding:2px 7px;font-size:10px" onclick="abrirEditPedido('${p.id}')"><i class="ti ti-pencil"></i></button></td>
+          <td style="padding:6px 8px;text-align:right">${_btnRastrear(p)}<button class="btn bs" style="padding:2px 7px;font-size:10px" onclick="abrirEditPedido('${p.id}')"><i class="ti ti-pencil"></i></button></td>
         </tr>`;
       }).join('')}</tbody>
     </table>`;
@@ -4730,7 +4730,7 @@ function buildPedTabela(ps,mini){
       ${mini||cv['OBS']===false?'':`<td style="max-width:130px">${p.obs?`<span style="font-size:9px;color:var(--org);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(p.obs)}"><i class="ti ti-note" style="font-size:10px"></i> ${esc(p.obs)}</span>`:'<span style="color:var(--t3);font-size:10px">—</span>'}</td>`}
       ${mini?pCells.join(''):''}
       ${mini||cv['Transportadora']===false?'':`<td style="text-align:center"><input type="checkbox" ${p.naTransp?"checked":""} onchange="toggleTransp('${p.id}',this)" title="${p.naTransp?'Na transportadora desde '+p.naTranspData:'Marcar como enviado para transportadora'}" style="width:16px;height:16px;cursor:pointer;accent-color:var(--cyn)"></td>`}
-      ${mini?'':`<td style="white-space:nowrap"><button class="btn bs" style="padding:2px 6px;font-size:10px" onclick="abrirEditPedido('${p.id}')" title="Editar pedido"><i class="ti ti-pencil"></i></button> <button class="btn bs" style="padding:2px 6px;font-size:10px;color:var(--acc);border-color:var(--acc)" onclick="enviarSAC('${p.id}')" title="Enviar e-mail para o SAC"><i class="ti ti-headset"></i> SAC</button> <button class="btn bs" style="padding:2px 6px;font-size:10px;color:var(--red);border-color:var(--red)" onclick="excluirPedido('${p.id}')" title="Excluir pedido"><i class="ti ti-trash"></i></button></td>`}
+      ${mini?'':`<td style="white-space:nowrap"><button class="btn bs" style="padding:2px 6px;font-size:10px" onclick="abrirEditPedido('${p.id}')" title="Editar pedido"><i class="ti ti-pencil"></i></button> ${_btnRastrear(p)}<button class="btn bs" style="padding:2px 6px;font-size:10px;color:var(--acc);border-color:var(--acc)" onclick="enviarSAC('${p.id}')" title="Enviar e-mail para o SAC"><i class="ti ti-headset"></i> SAC</button> <button class="btn bs" style="padding:2px 6px;font-size:10px;color:var(--red);border-color:var(--red)" onclick="excluirPedido('${p.id}')" title="Excluir pedido"><i class="ti ti-trash"></i></button></td>`}
       ${mini?`<td><button class="btn bs" style="padding:2px 6px;font-size:10px" onclick="abrirEditPedido('${p.id}')" title="Editar"><i class="ti ti-pencil"></i></button></td>`:''}
     </tr>`;
   }).join('');
@@ -4883,6 +4883,83 @@ function enviarSAC(pedId){
   if(c?.email) mailto+='&cc='+encodeURIComponent(c.email);
   const a=document.createElement('a'); a.href=mailto; document.body.appendChild(a); a.click(); document.body.removeChild(a);
   toast('Abrindo e-mail para o SAC...');
+}
+// ── Rastreio de mercadoria (botão ao lado do SAC) ──
+// TRD/Senior: consulta a API pública de tracking da Senior (CNPJ do cliente + NF, já no pedido).
+// Correios: abre o rastreamento oficial com o código salvo no pedido (campo cod).
+function _transpSlug(s){ return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
+function _btnRastrear(p){
+  var tr=_transpSlug(p.transp);
+  var ok=tr.indexOf('trd')>=0||tr.indexOf('senior')>=0||(tr.indexOf('correio')>=0&&!!String(p.cod||'').trim());
+  return ok?'<button class="btn bs" style="padding:2px 6px;font-size:10px;color:var(--cyn);border-color:var(--cyn)" onclick="rastrearPedido(\''+p.id+'\')" title="Rastrear mercadoria ('+esc(p.transp)+')"><i class="ti ti-truck-delivery"></i></button> ':'';
+}
+async function rastrearPedido(pedId){
+  var p=DB.pedidos.find(function(x){return x.id===pedId;});
+  if(!p){ toast('Pedido não encontrado'); return; }
+  var tr=_transpSlug(p.transp);
+  if(tr.indexOf('correio')>=0){
+    var cod=String(p.cod||'').trim();
+    if(!cod){ toast('Pedido sem código de rastreio dos Correios (campo de código do pedido).'); return; }
+    window.open('https://www.correios.com.br/rastreamento?objetos='+encodeURIComponent(cod),'_blank');
+    return;
+  }
+  if(tr.indexOf('trd')<0&&tr.indexOf('senior')<0){
+    toast('Rastreio automático disponível para TRD/Senior (CNPJ + NF) e Correios (código). Transportadora deste pedido: '+(p.transp||'—'));
+    return;
+  }
+  var c=DB.clientes.find(function(x){return x.id===p.cliId;});
+  var cnpj=c?String(c.cnpj||'').replace(/\D/g,''):'';
+  var nf=String(p.nf||'').split('-')[0].replace(/\D/g,'');
+  if(cnpj.length<11){ toast('Cliente sem CNPJ válido para rastrear nesta transportadora (cadastro do cliente).'); return; }
+  if(!nf){ toast('Pedido sem número de NF para rastrear.'); return; }
+  var tituloEl=document.getElementById('transp-confirm-titulo');
+  var bodyEl=document.getElementById('transp-confirm-body');
+  if(!tituloEl||!bodyEl) return;
+  tituloEl.textContent='🚚 Rastreio — '+(p.transp||'');
+  bodyEl.innerHTML='<div style="font-size:13px;color:var(--t2);padding:6px 0">🔄 Consultando '+esc(p.transp||'')+' (NF '+esc(nf)+' · CNPJ '+esc(cnpj)+')…</div>';
+  om('mTranspConfirm');
+  function fecharBtn(){
+    return '<div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn bs" onclick="cm(\'mTranspConfirm\')">Fechar</button></div>';
+  }
+  try{
+    var resp=await fetch('https://platform.senior.com.br/t/senior.com.br/bridge/1.0/anonymous/rest/tms/tck/actions/externalTenantConsultaTracking',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-tenant':'trdtransportes','x-tenantdomain':'trdtransportes.com.br','externaluser':'true'},
+      body:JSON.stringify({documento:nf,inscricaoFiscal:cnpj,somenteFasesExecutadas:false,pageRequest:{offset:0,size:10}})
+    });
+    if(!resp.ok) throw new Error('HTTP '+resp.status);
+    var data=await resp.json();
+    var lista=(data&&data.listaTracking)||[];
+    if(!lista.length){
+      bodyEl.innerHTML='<div style="font-size:13px;color:var(--t2)">Nenhum rastreio encontrado para NF '+esc(nf)+' com este CNPJ.</div>'+fecharBtn();
+      return;
+    }
+    var item=lista[0], trk=item.tracking||{};
+    var fases=(item.listaTrackingFase||[]).filter(function(f){return f.executada;}).sort(function(a,b){return (a.sequencia||0)-(b.sequencia||0);});
+    var linhas=[
+      ['Código de rastreio', trk.codigo||'—'],
+      ['Situação', (trk.situacao&&trk.situacao.descricao)||'—'],
+      ['Previsão de entrega', trk.dataPrevisaoEntrega?fmtD(String(trk.dataPrevisaoEntrega).slice(0,10)):'—'],
+      ['Emitente', trk.nomeCliente||'—'],
+      ['Filial', (trk.filial&&trk.filial.nome)||'—'],
+      ['Cliente (CNPJ consultado)', c?c.rs:'—']
+    ];
+    var html='<div style="background:var(--s2);border-radius:8px;padding:12px;margin-bottom:12px">';
+    linhas.forEach(function(r){
+      html+='<div style="display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid rgba(45,52,80,.4)"><span style="font-size:11px;color:var(--t3)">'+esc(r[0])+'</span><span style="font-size:12px;color:var(--t1);font-weight:600;text-align:right">'+esc(r[1])+'</span></div>';
+    });
+    html+='</div>';
+    if(fases.length){
+      html+='<div style="font-size:12px;font-weight:700;color:var(--t2);margin-bottom:6px">Linha do tempo</div>';
+      fases.forEach(function(f){
+        var dt=f.dataExecucao?new Date(f.dataExecucao).toLocaleString('pt-BR'):'—';
+        html+='<div style="display:flex;gap:10px;padding:6px 0;border-bottom:1px solid rgba(45,52,80,.35)"><span style="font-size:11px;color:var(--t3);min-width:118px">'+esc(dt)+'</span><span style="font-size:12px;color:var(--t1)"><b>'+esc((f.fase&&f.fase.descricao)||'')+'</b>'+(f.observacao?' — '+esc(f.observacao):'')+'</span></div>';
+      });
+    }
+    bodyEl.innerHTML=html+fecharBtn();
+  }catch(e){
+    bodyEl.innerHTML='<div style="font-size:13px;color:var(--red)">❌ Não consegui consultar o rastreio: '+esc(e.message||String(e))+'</div><div style="font-size:11px;color:var(--t3);margin-top:6px">Confira a internet e tente de novo; se persistir, rastreie direto no site da transportadora.</div>'+fecharBtn();
+  }
 }
 
 function parseFbConfig(raw){
