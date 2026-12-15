@@ -848,6 +848,8 @@ if('serviceWorker' in navigator){
     <div class="fg"><label class="fl">Nota Fiscal</label><input class="fi" id="edit-nf" placeholder="NF-0000"></div>
     <div class="fg"><label class="fl">Valor faturado (R$)</label><input class="fi" id="edit-valfat" type="number" min="0" oninput="calcEditCom()"></div>
     <div class="fg"><label class="fl">Comissão %</label><input class="fi" id="edit-com" type="number" min="0" max="30" step="0.1" oninput="calcEditCom()"></div>
+    <div class="fg"><label class="fl">Transportadora <span style="color:var(--t3);font-weight:400">(define o rastreio)</span></label><select class="fi" id="edit-transp"></select></div>
+    <div class="fg"><label class="fl">Código de rastreio</label><input class="fi" id="edit-cod" placeholder="Correios/outras"></div>
     <div class="fg" style="grid-column:span 2"><label class="fl">50% no faturamento?</label><select class="fi" id="edit-fatcom" onchange="calcEditCom()"><option value="sim">Sim</option><option value="nao">Não</option></select></div>
     <div class="fg"><label class="fl">Parcelamento</label><select class="fi" id="edit-parc" onchange="calcEditCom()"><option value="1">À vista</option><option value="2">2x</option><option value="3">3x</option><option value="4">4x</option><option value="5">5x</option><option value="6">6x</option><option value="7">7x</option><option value="8">8x</option><option value="9">9x</option><option value="10">10x</option><option value="11">11x</option><option value="12">12x</option><option value="13">13x</option><option value="14">14x</option><option value="15">15x</option></select></div>
     <div class="fg" style="grid-column:span 2"><label class="fl">Origem / Tipo do pedido</label><input class="fi" id="edit-tipo" list="lista-tipos-pedido" placeholder="Ex: Feira ABC, Visita, WhatsApp, Indicação..."></div>
@@ -1692,8 +1694,9 @@ if('serviceWorker' in navigator){
     <div class="fg"><label class="fl">Data faturamento</label><input class="fi" id="ped-dtfat" type="date" onchange="calcCom()"></div>
     <div class="fg"><label class="fl">Nota Fiscal</label><input class="fi" id="ped-nf" placeholder="NF-0000"></div>
     <div class="fg"><label class="fl">Valor faturado</label><input class="fi" id="ped-valfat" type="number" min="0" placeholder="0,00" oninput="calcCom()"></div>
-    <div class="fg"><label class="fl">Transportadora</label><select class="fi" id="ped-transp"></select></div>
-    <div class="fg" style="grid-column:span 2"><label class="fl">Origem / Tipo do pedido</label><input class="fi" id="ped-tipo" list="lista-tipos-pedido" placeholder="Ex: Feira ABC, Visita, WhatsApp, Indicação..."><datalist id="lista-tipos-pedido"></datalist></div>
+    <div class="fg"><label class="fl">Transportadora <span style="color:var(--t3);font-weight:400">(define o rastreio)</span></label><select class="fi" id="ped-transp"></select></div>
+    <div class="fg"><label class="fl">Origem / Tipo do pedido</label><input class="fi" id="ped-tipo" list="lista-tipos-pedido" placeholder="Ex: Feira ABC, Visita, WhatsApp, Indicação..."><datalist id="lista-tipos-pedido"></datalist></div>
+    <div class="fg" style="grid-column:span 2"><label class="fl">Código de rastreio <span style="color:var(--t3);font-weight:400">(Correios e outras que usam código)</span></label><input class="fi" id="ped-cod" placeholder="Ex: BR000000000BR"></div>
     <div class="fg" style="grid-column:span 2"><label class="fl">Observação</label><textarea class="fi" id="ped-obs" placeholder="Observações sobre o pedido..." style="resize:vertical;min-height:60px;font-size:var(--fs-sm)"></textarea></div>
     <div class="fg" style="grid-column:span 2">
       <label class="fl">Categorias de produtos <span style="color:var(--t3);font-weight:400">(preenchido pelo PDF do pedido)</span></label>
@@ -4739,7 +4742,7 @@ function buildPedTabela(ps,mini){
       ${mini||cv['Origem']===false?'':`<td>${p.tipo?`<span class="b b-p" style="font-size:9px" title="${esc(p.tipo)}">${esc(p.tipo.length>12?p.tipo.substring(0,12)+'...':p.tipo)}</span>`:'<span style="color:var(--t3)">—</span>'}</td>`}
       ${mini||cv['OBS']===false?'':`<td style="max-width:130px">${p.obs?`<span style="font-size:9px;color:var(--org);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(p.obs)}"><i class="ti ti-note" style="font-size:10px"></i> ${esc(p.obs)}</span>`:'<span style="color:var(--t3);font-size:10px">—</span>'}</td>`}
       ${mini?pCells.join(''):''}
-      ${mini||cv['Transportadora']===false?'':`<td style="text-align:center;white-space:nowrap">${_temRastreio(p)?'<button class="btn bs" style="padding:1px 5px;font-size:10px;color:var(--cyn);border-color:var(--cyn)" onclick="rastrearPedido(\''+p.id+'\')" title="Rastrear mercadoria"><i class="ti ti-truck-delivery"></i></button> ':''}<input type="checkbox" ${p.naTransp?"checked":""} onchange="toggleTransp('${p.id}',this)" title="${p.naTransp?'Na transportadora desde '+p.naTranspData:'Marcar como enviado para transportadora'}" style="width:16px;height:16px;cursor:pointer;accent-color:var(--cyn);vertical-align:middle"></td>`}
+      ${mini||cv['Transportadora']===false?'':`<td style="text-align:center;white-space:nowrap">${_temRastreio(p)?'<button class="btn bs" style="padding:1px 5px;font-size:10px;color:var(--cyn);border-color:var(--cyn)" onclick="rastrearPedido(\''+p.id+'\')" title="Rastrear mercadoria"><i class="ti ti-truck-delivery"></i></button> ':''}<div style="font-size:9px;color:var(--t3);max-width:96px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:1px auto 0" title="${esc(p.transp||'')}">${esc(p.transp||'—')}</div></td>`}
       ${mini?'':`<td style="white-space:nowrap"><button class="btn bs" style="padding:2px 6px;font-size:10px" onclick="abrirEditPedido('${p.id}')" title="Editar pedido"><i class="ti ti-pencil"></i></button> ${_btnRastrear(p)}<button class="btn bs" style="padding:2px 6px;font-size:10px;color:var(--acc);border-color:var(--acc)" onclick="enviarSAC('${p.id}')" title="Enviar e-mail para o SAC"><i class="ti ti-headset"></i> SAC</button> <button class="btn bs" style="padding:2px 6px;font-size:10px;color:var(--red);border-color:var(--red)" onclick="excluirPedido('${p.id}')" title="Excluir pedido"><i class="ti ti-trash"></i></button></td>`}
       ${mini?`<td><button class="btn bs" style="padding:2px 6px;font-size:10px" onclick="abrirEditPedido('${p.id}')" title="Editar"><i class="ti ti-pencil"></i></button></td>`:''}
     </tr>`;
@@ -5833,6 +5836,9 @@ function abrirEditPedido(pedId){
   document.getElementById('edit-nf').value     = p.nf||'';
   document.getElementById('edit-valfat').value = p.valfat||0;
   document.getElementById('edit-com').value    = p.com||3;
+  preencherSelectTransp('edit-transp', p.empId, p.transp||null);
+  { var _selTr=document.getElementById('edit-transp'); if(_selTr&&p.transp&&_selTr.value!==p.transp){ var _opt=document.createElement('option'); _opt.value=p.transp; _opt.textContent=p.transp; _opt.selected=true; _selTr.appendChild(_opt); } }
+  if(document.getElementById('edit-cod')) document.getElementById('edit-cod').value=p.cod||'';
   document.getElementById('edit-fatcom').value = p.fatcom||'sim';
   document.getElementById('edit-parc').value   = p.parc||1;
   document.getElementById('edit-tipo').value   = p.tipo||'';
@@ -5932,6 +5938,8 @@ function salvarEdicaoPedido(){
   p.tipo   = document.getElementById('edit-tipo')?.value?.trim()||null;
   p.obs    = document.getElementById('edit-obs')?.value?.trim()||null;
   p.categorias = document.getElementById('edit-categorias')?.value?.trim()||null;
+  p.transp = document.getElementById('edit-transp')?.value||p.transp||'';
+  p.cod = document.getElementById('edit-cod')?.value?.trim()||null;
   recalcUltFat([p.cliId], true);
   salvarDB();
   toast('Pedido atualizado!');
@@ -5953,7 +5961,7 @@ function duplicarPedidoEdit(){
     id:uid(), empId:orig.empId, cliId:orig.cliId,
     dt:orig.dt, num:orig.num, tipo:orig.tipo,
     desc:orig.desc||0, parc:orig.parc||1, com:orig.com||0,
-    fatcom:orig.fatcom||'nao', transp:orig.transp||'',
+    fatcom:orig.fatcom||'nao', transp:orig.transp||'', cod:orig.cod||null,
     val:0, valfat:0, dtFat:null, nf:null,
     obs:orig.obs||null, cancelado:false,
     pays:[], paysDt:[], nfRef:orig.id
@@ -6272,7 +6280,7 @@ function salvarPedido(){
   const pays=fatSim?['',...Array(parc).fill('')]:[...Array(parc).fill('')];
   const paysDt=coletarPaysDt(parc,fatSim);
   const paysValDup=coletarPaysValDup('ped',parc,fatSim);
-  const novo={id:uid(),empId:eid,cliId:cid,dt,num:document.getElementById('ped-num').value||('PED'+Date.now()),val,desc,parc,com,fatcom,dtFat:document.getElementById('ped-dtfat').value||null,nf:document.getElementById('ped-nf').value||null,valfat,transp:document.getElementById('ped-transp').value||'Senior TMS',tipo:document.getElementById('ped-tipo')?.value?.trim()||null,obs:document.getElementById('ped-obs')?.value?.trim()||null,categorias:document.getElementById('ped-categorias')?.value?.trim()||null,pays,paysDt,paysValDup};
+  const novo={id:uid(),empId:eid,cliId:cid,dt,num:document.getElementById('ped-num').value||('PED'+Date.now()),val,desc,parc,com,fatcom,dtFat:document.getElementById('ped-dtfat').value||null,nf:document.getElementById('ped-nf').value||null,valfat,transp:document.getElementById('ped-transp').value||'Senior TMS',cod:document.getElementById('ped-cod')?.value?.trim()||null,tipo:document.getElementById('ped-tipo')?.value?.trim()||null,obs:document.getElementById('ped-obs')?.value?.trim()||null,categorias:document.getElementById('ped-categorias')?.value?.trim()||null,pays,paysDt,paysValDup};
   DB.pedidos.push(novo);
   recalcUltFat([cid]);
   salvarDB();toast('Pedido salvo!');cm('mPed');
@@ -6369,7 +6377,7 @@ function _pedPdfAposSalvar(eid, cid){
 }
 // ══ FIM PDF DO PEDIDO ══
 function limparFormPedido(){
-  ['ped-num','ped-val','ped-desc','ped-com','ped-dtfat','ped-nf','ped-valfat','ped-tipo','ped-valfinal'].forEach(function(id){
+  ['ped-num','ped-val','ped-desc','ped-com','ped-dtfat','ped-nf','ped-valfat','ped-tipo','ped-cod','ped-valfinal'].forEach(function(id){
     var el=document.getElementById(id); if(el) el.value='';
   });
   document.getElementById('ped-dt').value='';
