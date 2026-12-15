@@ -1845,6 +1845,16 @@ if('serviceWorker' in navigator){
       <div onclick="selecionarTipoT('custom')" style="flex:1;padding:8px;border-radius:7px;border:1px solid var(--bdr);background:var(--s2);text-align:center;font-size:12px;color:var(--t2);cursor:pointer">🚚 Personalizada</div>
     </div>
     <div class="fg"><label class="fl">Nome</label><input class="fi" id="transp-nome" value="Correios"></div>
+    <div class="fg2">
+      <div class="fg"><label class="fl">Rastreio</label><select class="fi" id="transp-rastreio" onchange="toggleCamposRastreioTransp()">
+        <option value="">Sem rastreio automático</option>
+        <option value="correios">Correios (código do pedido)</option>
+        <option value="senior">Senior (CNPJ + NF)</option>
+        <option value="url">Site da transportadora (link)</option>
+      </select></div>
+      <div class="fg" id="transp-tenant-wrap" style="display:none"><label class="fl">Domínio Senior (tenant)</label><input class="fi" id="transp-tenant" placeholder="ex: trdtransportes.com.br"></div>
+    </div>
+    <div class="fg" id="transp-url-wrap" style="display:none"><label class="fl">Link de rastreio</label><input class="fi" id="transp-url" placeholder="https://site.com/rastrear?nf={nf}&cnpj={cnpj}&cod={cod}"><div style="font-size:10px;color:var(--t3);margin-top:3px">Use {cod}, {nf}, {cnpj} e/ou {pedido} — são preenchidos com os dados do pedido.</div></div>
     <div style="display:flex;gap:8px;justify-content:flex-end">
       <button class="btn bs" onclick="cm('mTransp')">Cancelar</button>
       <button class="btn bp" onclick="salvarTransp()"><i class="ti ti-check"></i> Salvar</button>
@@ -4729,7 +4739,7 @@ function buildPedTabela(ps,mini){
       ${mini||cv['Origem']===false?'':`<td>${p.tipo?`<span class="b b-p" style="font-size:9px" title="${esc(p.tipo)}">${esc(p.tipo.length>12?p.tipo.substring(0,12)+'...':p.tipo)}</span>`:'<span style="color:var(--t3)">—</span>'}</td>`}
       ${mini||cv['OBS']===false?'':`<td style="max-width:130px">${p.obs?`<span style="font-size:9px;color:var(--org);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(p.obs)}"><i class="ti ti-note" style="font-size:10px"></i> ${esc(p.obs)}</span>`:'<span style="color:var(--t3);font-size:10px">—</span>'}</td>`}
       ${mini?pCells.join(''):''}
-      ${mini||cv['Transportadora']===false?'':`<td style="text-align:center"><input type="checkbox" ${p.naTransp?"checked":""} onchange="toggleTransp('${p.id}',this)" title="${p.naTransp?'Na transportadora desde '+p.naTranspData:'Marcar como enviado para transportadora'}" style="width:16px;height:16px;cursor:pointer;accent-color:var(--cyn)"></td>`}
+      ${mini||cv['Transportadora']===false?'':`<td style="text-align:center;white-space:nowrap">${_temRastreio(p)?'<button class="btn bs" style="padding:1px 5px;font-size:10px;color:var(--cyn);border-color:var(--cyn)" onclick="rastrearPedido(\''+p.id+'\')" title="Rastrear mercadoria"><i class="ti ti-truck-delivery"></i></button> ':''}<input type="checkbox" ${p.naTransp?"checked":""} onchange="toggleTransp('${p.id}',this)" title="${p.naTransp?'Na transportadora desde '+p.naTranspData:'Marcar como enviado para transportadora'}" style="width:16px;height:16px;cursor:pointer;accent-color:var(--cyn);vertical-align:middle"></td>`}
       ${mini?'':`<td style="white-space:nowrap"><button class="btn bs" style="padding:2px 6px;font-size:10px" onclick="abrirEditPedido('${p.id}')" title="Editar pedido"><i class="ti ti-pencil"></i></button> ${_btnRastrear(p)}<button class="btn bs" style="padding:2px 6px;font-size:10px;color:var(--acc);border-color:var(--acc)" onclick="enviarSAC('${p.id}')" title="Enviar e-mail para o SAC"><i class="ti ti-headset"></i> SAC</button> <button class="btn bs" style="padding:2px 6px;font-size:10px;color:var(--red);border-color:var(--red)" onclick="excluirPedido('${p.id}')" title="Excluir pedido"><i class="ti ti-trash"></i></button></td>`}
       ${mini?`<td><button class="btn bs" style="padding:2px 6px;font-size:10px" onclick="abrirEditPedido('${p.id}')" title="Editar"><i class="ti ti-pencil"></i></button></td>`:''}
     </tr>`;
@@ -4888,25 +4898,59 @@ function enviarSAC(pedId){
 // TRD/Senior: consulta a API pública de tracking da Senior (CNPJ do cliente + NF, já no pedido).
 // Correios: abre o rastreamento oficial com o código salvo no pedido (campo cod).
 function _transpSlug(s){ return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
-function _btnRastrear(p){
+function _configTranspPedido(p){
+  var lista=getTransportadoras(p.empId||empAtual);
+  var alvo=_transpSlug(p.transp);
+  return lista.find(function(t){return _transpSlug(t.nome)===alvo;})||null;
+}
+function _tipoRastreioPedido(p){
+  var cfg=_configTranspPedido(p);
+  if(cfg&&cfg.rastreioTipo) return cfg;
   var tr=_transpSlug(p.transp);
-  var ok=tr.indexOf('trd')>=0||tr.indexOf('senior')>=0||(tr.indexOf('correio')>=0&&!!String(p.cod||'').trim());
-  return ok?'<button class="btn bs" style="padding:2px 6px;font-size:10px;color:var(--cyn);border-color:var(--cyn)" onclick="rastrearPedido(\''+p.id+'\')" title="Rastrear mercadoria ('+esc(p.transp)+')"><i class="ti ti-truck-delivery"></i></button> ':'';
+  if(tr.indexOf('correio')>=0) return {nome:p.transp,rastreioTipo:'correios'};
+  if(tr.indexOf('trd')>=0) return {nome:p.transp,rastreioTipo:'senior',tenantDomain:'trdtransportes.com.br'};
+  if(tr.indexOf('senior')>=0) return {nome:p.transp,rastreioTipo:'senior',tenantDomain:'trdtransportes.com.br'};
+  return null;
+}
+function _temRastreio(p){ return !!_tipoRastreioPedido(p); }
+function _btnRastrear(p){
+  var cfg=_tipoRastreioPedido(p);
+  if(!cfg) return '';
+  if(cfg.rastreioTipo==='correios'&&!String(p.cod||'').trim()) return '';
+  return '<button class="btn bs" style="padding:2px 6px;font-size:10px;color:var(--cyn);border-color:var(--cyn)" onclick="rastrearPedido(\''+p.id+'\')" title="Rastrear mercadoria ('+esc(p.transp)+')"><i class="ti ti-truck-delivery"></i></button> ';
 }
 async function rastrearPedido(pedId){
   var p=DB.pedidos.find(function(x){return x.id===pedId;});
   if(!p){ toast('Pedido não encontrado'); return; }
-  var tr=_transpSlug(p.transp);
-  if(tr.indexOf('correio')>=0){
+  var cfgT=_tipoRastreioPedido(p);
+  if(!cfgT){
+    toast('Rastreio não configurado para a transportadora "'+(p.transp||'—')+'". Cadastre o tipo de rastreio em Empresa → Transportadoras.');
+    return;
+  }
+  if(cfgT.rastreioTipo==='correios'){
     var cod=String(p.cod||'').trim();
     if(!cod){ toast('Pedido sem código de rastreio dos Correios (campo de código do pedido).'); return; }
     window.open('https://www.correios.com.br/rastreamento?objetos='+encodeURIComponent(cod),'_blank');
     return;
   }
-  if(tr.indexOf('trd')<0&&tr.indexOf('senior')<0){
-    toast('Rastreio automático disponível para TRD/Senior (CNPJ + NF) e Correios (código). Transportadora deste pedido: '+(p.transp||'—'));
+  if(cfgT.rastreioTipo==='url'){
+    var cUrl=DB.clientes.find(function(x){return x.id===p.cliId;});
+    var urlT=String(cfgT.rastreioUrl||'')
+      .replaceAll('{cod}',encodeURIComponent(String(p.cod||'')))
+      .replaceAll('{nf}',encodeURIComponent(String(p.nf||'').split('-')[0].replace(/\D/g,'')))
+      .replaceAll('{cnpj}',encodeURIComponent(cUrl?String(cUrl.cnpj||'').replace(/\D/g,''):''))
+      .replaceAll('{pedido}',encodeURIComponent(String(p.num||'')));
+    if(!urlT||urlT.indexOf('{')>=0){ toast('Link de rastreio inválido para esta transportadora (use {cod}, {nf}, {cnpj} ou {pedido}).'); return; }
+    window.open(urlT,'_blank');
     return;
   }
+  if(cfgT.rastreioTipo!=='senior'){
+    toast('Esta transportadora não tem rastreio automático configurado.');
+    return;
+  }
+  var tenantDomain=String(cfgT.tenantDomain||'').trim().replace(/^https?:\/\//i,'').replace(/\/.*$/,'').replace(/^www\./i,'');
+  if(!tenantDomain){ toast('Configure o domínio Senior desta transportadora em Empresa → Transportadoras.'); return; }
+  var tenantSlug=tenantDomain.split('.')[0];
   var c=DB.clientes.find(function(x){return x.id===p.cliId;});
   var cnpj=c?String(c.cnpj||'').replace(/\D/g,''):'';
   var nf=String(p.nf||'').split('-')[0].replace(/\D/g,'');
@@ -4924,7 +4968,7 @@ async function rastrearPedido(pedId){
   try{
     var resp=await fetch('https://platform.senior.com.br/t/senior.com.br/bridge/1.0/anonymous/rest/tms/tck/actions/externalTenantConsultaTracking',{
       method:'POST',
-      headers:{'Content-Type':'application/json','x-tenant':'trdtransportes','x-tenantdomain':'trdtransportes.com.br','externaluser':'true'},
+      headers:{'Content-Type':'application/json','x-tenant':tenantSlug,'x-tenantdomain':tenantDomain,'externaluser':'true'},
       body:JSON.stringify({documento:nf,inscricaoFiscal:cnpj,somenteFasesExecutadas:false,pageRequest:{offset:0,size:10}})
     });
     if(!resp.ok) throw new Error('HTTP '+resp.status);
@@ -6449,13 +6493,26 @@ function toggleTar(id,el){
 }
 
 // ══ TRANSPORTADORAS ══
+function _rotuloRastreioTransp(t){
+  if(t.rastreioTipo==='correios') return 'Rastreio: Correios (código)';
+  if(t.rastreioTipo==='senior') return 'Rastreio: Senior'+(t.tenantDomain?' — '+t.tenantDomain:' — domínio não informado');
+  if(t.rastreioTipo==='url') return 'Rastreio: link do site'+(t.rastreioUrl?' — '+String(t.rastreioUrl).slice(0,42):'');
+  return '';
+}
+function toggleCamposRastreioTransp(){
+  var v=document.getElementById('transp-rastreio')?.value||'';
+  var wT=document.getElementById('transp-tenant-wrap'), wU=document.getElementById('transp-url-wrap');
+  if(wT) wT.style.display=v==='senior'?'':'none';
+  if(wU) wU.style.display=v==='url'?'':'none';
+}
 function renderTranspLista(){
   const e=DB.empresas.find(x=>x.id===empAtual);
   const extras=(e&&e.transportadoras)||[];
   // Sempre mostrar as padrões + extras cadastradas
   const base=[
-    {nome:'Correios',tipo:'correios',sistema:true},
-    {nome:'Senior TMS',tipo:'senior',sistema:true},
+    {nome:'Correios',tipo:'correios',rastreioTipo:'correios',sistema:true},
+    {nome:'Senior TMS',tipo:'senior',rastreioTipo:'senior',sistema:true},
+    {nome:'TRD Transportes',tipo:'senior',rastreioTipo:'senior',tenantDomain:'trdtransportes.com.br',sistema:true},
   ];
   const todas=base.concat(extras);
   document.getElementById('transp-lista').innerHTML=todas.map(function(t,i){
@@ -6468,8 +6525,9 @@ function renderTranspLista(){
           (isPadrao?' <span class="b b-b" style="margin-left:4px">Padrão</span>':'')+
           (isSistema?' <span class="b b-p" style="margin-left:4px;font-size:9px">Sistema</span>':'')+
         '</div>'+
+        (t.rastreioTipo?'<div style="font-size:10px;color:var(--t3)">'+esc(_rotuloRastreioTransp(t))+'</div>':'')+
       '</div>'+
-      (isSistema?'':'<button class="btn bs" style="font-size:10px;padding:3px 8px" onclick="removerTransp('+( i-2)+')">Remover</button>')+
+      (isSistema?'':'<button class="btn bs" style="font-size:10px;padding:3px 8px" onclick="removerTransp('+( i-3)+')">Remover</button>')+
     '</div>';
   }).join('');
 }
@@ -6483,6 +6541,8 @@ function selecionarTipoT(tipo){
   if(tipo==='correios'){nm.value='Correios';}
   else if(tipo==='senior'){nm.value='Senior TMS';}
   else{nm.value='';}
+  const rs=document.getElementById('transp-rastreio');
+  if(rs){ rs.value=(tipo==='correios'?'correios':tipo==='senior'?'senior':''); toggleCamposRastreioTransp(); }
 }
 function salvarTransp(){
   const nome=document.getElementById('transp-nome').value.trim();
@@ -6490,9 +6550,14 @@ function salvarTransp(){
   const e=DB.empresas.find(x=>x.id===empAtual);
   if(!e)return;
   e.transportadoras=e.transportadoras||[];
+  const rastreioTipo=document.getElementById('transp-rastreio')?.value||'';
+  const tenantDomain=String(document.getElementById('transp-tenant')?.value||'').trim().replace(/^https?:\/\//i,'').replace(/\/.*$/,'').replace(/^www\./i,'');
+  const rastreioUrl=String(document.getElementById('transp-url')?.value||'').trim();
+  if(rastreioTipo==='senior'&&!tenantDomain){toast('Informe o domínio Senior (ex.: trdtransportes.com.br) ou escolha Sem rastreio.');return;}
+  if(rastreioTipo==='url'&&!rastreioUrl){toast('Informe o link de rastreio (com {nf}, {cnpj} e/ou {cod}).');return;}
   const isPadrao=document.getElementById('transp-padrao')?.checked||e.transportadoras.length===0;
   if(isPadrao) e.transportadoras.forEach(function(t){t.padrao=false;});
-  e.transportadoras.push({nome,tipo:_tipoTranspAtual||'custom',padrao:isPadrao});
+  e.transportadoras.push({nome,tipo:_tipoTranspAtual||'custom',padrao:isPadrao,rastreioTipo:rastreioTipo,tenantDomain:rastreioTipo==='senior'?tenantDomain:'',rastreioUrl:rastreioTipo==='url'?rastreioUrl:''});
   salvarDB();
   toast('Transportadora "'+nome+'" salva!'+(isPadrao?' (definida como padrão)':''));
   renderTranspLista();
@@ -10896,14 +10961,15 @@ function atualizarBadgesSidebar(){
 function getTransportadoras(empId){
   // Sempre inclui Correios e Senior TMS + as cadastradas na empresa
   var base = [
-    {nome:'Correios',   tipo:'correios', padrao:false},
-    {nome:'Senior TMS', tipo:'senior',   padrao:false},
+    {nome:'Correios',   tipo:'correios', padrao:false, rastreioTipo:'correios'},
+    {nome:'Senior TMS', tipo:'senior',   padrao:false, rastreioTipo:'senior'},
+    {nome:'TRD Transportes', tipo:'senior', padrao:false, rastreioTipo:'senior', tenantDomain:'trdtransportes.com.br'},
   ];
   var e = DB.empresas.find(function(x){ return x.id===empId; });
   var extras = (e&&e.transportadoras)||[];
-  // Marcar padrão
+  // Marcar padrão (sem duplicar os nomes padrao do sistema)
   var todas = base.concat(extras.filter(function(t){
-    return t.nome!=='Correios' && t.nome!=='Senior TMS';
+    return !base.some(function(b){return b.nome===t.nome;});
   }));
   // Se empresa tem padrão definido, marcar
   if(extras.length){
