@@ -4908,6 +4908,7 @@ function _tipoRastreioPedido(p){
   var cfg=_configTranspPedido(p);
   if(cfg&&cfg.rastreioTipo) return cfg;
   var tr=_transpSlug(p.transp);
+  if(tr.indexOf('rodonave')>=0) return {nome:p.transp,rastreioTipo:'url',rastreioUrl:'https://rodonaves.com.br/rastreio-de-mercadoria?rastreiemercadoria=2&cpfcnpj={cnpj}&numnf={nf}'};
   if(tr.indexOf('correio')>=0) return {nome:p.transp,rastreioTipo:'correios'};
   if(tr.indexOf('trd')>=0) return {nome:p.transp,rastreioTipo:'senior',tenantDomain:'trdtransportes.com.br'};
   if(tr.indexOf('senior')>=0) return {nome:p.transp,rastreioTipo:'senior',tenantDomain:'trdtransportes.com.br'};
@@ -4936,10 +4937,16 @@ async function rastrearPedido(pedId){
   }
   if(cfgT.rastreioTipo==='url'){
     var cUrl=DB.clientes.find(function(x){return x.id===p.cliId;});
-    var urlT=String(cfgT.rastreioUrl||'')
+    var cnpjU=cUrl?String(cUrl.cnpj||'').replace(/\D/g,''):'';
+    var nfU=String(p.nf||'').split('-')[0].replace(/\D/g,'');
+    var tplU=String(cfgT.rastreioUrl||'');
+    if(tplU.indexOf('{cnpj}')>=0&&cnpjU.length<11){ toast('Cliente sem CNPJ válido para rastrear nesta transportadora (cadastro do cliente).'); return; }
+    if(tplU.indexOf('{nf}')>=0&&!nfU){ toast('Pedido sem número de NF para rastrear.'); return; }
+    if(tplU.indexOf('{cod}')>=0&&!String(p.cod||'').trim()){ toast('Pedido sem código de rastreio para esta transportadora.'); return; }
+    var urlT=tplU
       .replaceAll('{cod}',encodeURIComponent(String(p.cod||'')))
-      .replaceAll('{nf}',encodeURIComponent(String(p.nf||'').split('-')[0].replace(/\D/g,'')))
-      .replaceAll('{cnpj}',encodeURIComponent(cUrl?String(cUrl.cnpj||'').replace(/\D/g,''):''))
+      .replaceAll('{nf}',encodeURIComponent(nfU))
+      .replaceAll('{cnpj}',encodeURIComponent(cnpjU))
       .replaceAll('{pedido}',encodeURIComponent(String(p.num||'')));
     if(!urlT||urlT.indexOf('{')>=0){ toast('Link de rastreio inválido para esta transportadora (use {cod}, {nf}, {cnpj} ou {pedido}).'); return; }
     window.open(urlT,'_blank');
@@ -6519,6 +6526,7 @@ function renderTranspLista(){
     {nome:'Correios',tipo:'correios',rastreioTipo:'correios',sistema:true},
     {nome:'Senior TMS',tipo:'senior',rastreioTipo:'senior',sistema:true},
     {nome:'TRD Transportes',tipo:'senior',rastreioTipo:'senior',tenantDomain:'trdtransportes.com.br',sistema:true},
+    {nome:'Rodonaves',tipo:'custom',rastreioTipo:'url',rastreioUrl:'https://rodonaves.com.br/rastreio-de-mercadoria?rastreiemercadoria=2&cpfcnpj={cnpj}&numnf={nf}',sistema:true},
   ];
   const todas=base.concat(extras);
   document.getElementById('transp-lista').innerHTML=todas.map(function(t,i){
@@ -6533,7 +6541,7 @@ function renderTranspLista(){
         '</div>'+
         (t.rastreioTipo?'<div style="font-size:10px;color:var(--t3)">'+esc(_rotuloRastreioTransp(t))+'</div>':'')+
       '</div>'+
-      (isSistema?'':'<button class="btn bs" style="font-size:10px;padding:3px 8px" onclick="removerTransp('+( i-3)+')">Remover</button>')+
+      (isSistema?'':'<button class="btn bs" style="font-size:10px;padding:3px 8px" onclick="removerTransp('+( i-4)+')">Remover</button>')+
     '</div>';
   }).join('');
 }
@@ -10970,6 +10978,7 @@ function getTransportadoras(empId){
     {nome:'Correios',   tipo:'correios', padrao:false, rastreioTipo:'correios'},
     {nome:'Senior TMS', tipo:'senior',   padrao:false, rastreioTipo:'senior'},
     {nome:'TRD Transportes', tipo:'senior', padrao:false, rastreioTipo:'senior', tenantDomain:'trdtransportes.com.br'},
+    {nome:'Rodonaves', tipo:'custom', padrao:false, rastreioTipo:'url', rastreioUrl:'https://rodonaves.com.br/rastreio-de-mercadoria?rastreiemercadoria=2&cpfcnpj={cnpj}&numnf={nf}'},
   ];
   var e = DB.empresas.find(function(x){ return x.id===empId; });
   var extras = (e&&e.transportadoras)||[];
