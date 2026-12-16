@@ -515,19 +515,6 @@ if('serviceWorker' in navigator){
   <div class="mg" id="mg-emp"></div>
   <div class="card"><div class="ct"><div class="ctl"><i class="ti ti-target" style="color:var(--grn)"></i>Progresso da meta</div><span id="meta-lbl" style="font-size:10px;color:var(--t3)"></span></div><div style="font-size:9px;color:var(--t3);margin-bottom:2px">Faturamento</div><div class="mbar"><div class="mfill" id="meta-fill"></div></div><div style="display:flex;justify-content:space-between;font-size:10px;color:var(--t3);margin-bottom:6px"><span id="m-cur"></span><span id="m-tot"></span></div><div style="font-size:9px;color:var(--t3);margin-bottom:2px">Venda</div><div class="mbar"><div class="mfill" id="meta-fill-venda"></div></div><div style="display:flex;justify-content:space-between;font-size:10px;color:var(--t3)"><span id="m-venda-cur"></span><span id="m-venda-tot"></span></div></div>
 
-  <div class="card">
-    <div class="ct"><div class="ctl"><i class="ti ti-headset" style="color:var(--acc)"></i>Configuração de SAC</div><span style="font-size:10px;color:var(--t3)">usado pelo botão SAC de cada pedido desta empresa</span></div>
-    <div class="fg2">
-      <div class="fg"><label class="fl">Canal de envio</label><select class="fi" id="emp-sac-canal" onchange="toggleCamposSAC()"><option value="email">E-mail</option><option value="whatsapp">WhatsApp</option></select></div>
-      <div class="fg" id="emp-sac-email-wrap"><label class="fl">E-mail do SAC</label><input class="fi" id="emp-sac-email" type="email" placeholder="sac@empresa.com.br"></div>
-      <div class="fg" id="emp-sac-fone-wrap" style="display:none"><label class="fl">Telefone do SAC (WhatsApp)</label><input class="fi" id="emp-sac-fone" placeholder="(51) 99999-9999"></div>
-    </div>
-    <div class="fg"><label class="fl">Assunto do e-mail</label><input class="fi" id="emp-sac-assunto" placeholder="Chamado SAC ({nf}) - ({cliente})"></div>
-    <div class="fg"><label class="fl">Corpo da mensagem</label><textarea class="fi" id="emp-sac-corpo" rows="3" style="resize:vertical" placeholder="Olá! Referente a NF {nf} - Cliente {cliente}, segue item para análise."></textarea></div>
-    <div style="font-size:11px;color:var(--t3);margin-bottom:10px">Variáveis preenchidas por pedido: <b>{nf}</b> · <b>{cliente}</b> · <b>{pedido}</b> · <b>{empresa}</b> · <b>{valor}</b> · <b>{transportadora}</b> · <b>{data}</b>. No canal WhatsApp vai só o corpo (com o telefone cadastrado acima).</div>
-    <div style="display:flex;justify-content:flex-end"><button class="btn bp" onclick="salvarCfgSAC()"><i class="ti ti-device-floppy"></i> Salvar configuração de SAC</button></div>
-  </div>
-
   <div class="g2">
     <div class="card"><div class="ct"><div class="ctl"><i class="ti ti-chart-line" style="color:var(--acc)"></i>Vendas mensais</div></div><div class="cw tall"><canvas id="cv-men" role="img" aria-label="Vendas mensais">Vendas</canvas></div></div>
     <div class="card"><div class="ct"><div class="ctl"><i class="ti ti-trophy" style="color:var(--org)"></i>Top clientes</div><select class="fi" id="dash-top-ano" style="width:105px;padding:4px 8px;font-size:12px" onchange="renderTopClientesEmp()" title="Ano do faturamento dos top clientes"></select></div><div id="top10"></div></div>
@@ -1666,12 +1653,16 @@ if('serviceWorker' in navigator){
     <div class="fg" style="grid-column:span 2"><label class="fl">Nome *</label><input class="fi" id="emp-nome" placeholder="Razão social"></div>
     <div class="fg"><label class="fl">Segmento</label><input class="fi" id="emp-seg" placeholder="Ex: Confecção"></div>
     <div class="fg"><label class="fl">CNPJ</label><input class="fi" id="emp-cnpj" placeholder="00.000.000/0001-00"></div>
-    <div class="fg" style="grid-column:span 2"><label class="fl">E-mail do SAC</label><input class="fi" id="emp-sac" type="email" placeholder="sac@empresa.com.br"></div>
+    <div class="fg"><label class="fl">Canal do SAC</label><select class="fi" id="emp-sac-canal" onchange="toggleCamposSAC()"><option value="email">E-mail</option><option value="whatsapp">WhatsApp</option></select></div>
+    <div class="fg" id="emp-sac-email-wrap"><label class="fl">E-mail do SAC</label><input class="fi" id="emp-sac-email" type="email" placeholder="sac@empresa.com.br"></div>
+    <div class="fg" id="emp-sac-fone-wrap" style="display:none"><label class="fl">Telefone do SAC (WhatsApp)</label><input class="fi" id="emp-sac-fone" placeholder="(51) 99999-9999"></div>
+    <div class="fg"><label class="fl">Assunto do e-mail (SAC)</label><input class="fi" id="emp-sac-assunto" placeholder="Chamado SAC ({nf}) - ({cliente})"></div>
     <div class="fg"><label class="fl">% Comissão</label><input class="fi" id="emp-com" type="number" placeholder="3" min="0" max="30" step="0.1"></div>
     <div class="fg"><label class="fl">Meta mensal (R$)</label><input class="fi" id="emp-meta" type="number" placeholder="100000"></div>
     <div class="fg"><label class="fl">Meta de Faturamento (R$)</label><input class="fi" id="emp-metafat" type="number" placeholder="80000"></div>
     <div class="fg"><label class="fl">Cor</label><input class="fi" id="emp-cor" type="color" value="#3b82f6" style="height:38px;padding:4px"></div>
     <div class="fg"><label class="fl">Dias para risco</label><input class="fi" id="emp-risco" type="number" placeholder="60"></div>
+    <div class="fg" style="grid-column:span 2"><label class="fl">Corpo da mensagem (SAC)</label><textarea class="fi" id="emp-sac-corpo" rows="3" style="resize:vertical" placeholder="Olá! Referente a NF {nf} - Cliente {cliente}, segue item para análise."></textarea><div style="font-size:10px;color:var(--t3);margin-top:3px">Variáveis por pedido: {nf} · {cliente} · {pedido} · {empresa} · {valor} · {transportadora} · {data}. No WhatsApp vai só o corpo.</div></div>
     <div class="fg" style="grid-column:span 2"><label class="fl">Comissão no faturamento (50%)?</label><select class="fi" id="emp-fatcom"><option value="sim">Sim</option><option value="nao">Não</option></select></div>
   </div>
   <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
@@ -4268,13 +4259,6 @@ function renderEmpDash(){
 
   document.getElementById('ed-t').innerHTML=`<div style="width:10px;height:10px;border-radius:50%;background:${e.cor}"></div>${esc(e.nome)} — Dashboard`;
   document.getElementById('ed-s').textContent=`${e.seg||''} · Representação comercial`;
-  // Configuração de SAC (desta empresa)
-  { var _sacCanal=document.getElementById('emp-sac-canal'); if(_sacCanal) _sacCanal.value=e.sacCanal||'email';
-    var _sacEmail=document.getElementById('emp-sac-email'); if(_sacEmail) _sacEmail.value=e.sac||'';
-    var _sacFone=document.getElementById('emp-sac-fone'); if(_sacFone) _sacFone.value=e.sacFone||'';
-    var _sacAssunto=document.getElementById('emp-sac-assunto'); if(_sacAssunto) _sacAssunto.value=e.sacAssunto||'';
-    var _sacCorpo=document.getElementById('emp-sac-corpo'); if(_sacCorpo) _sacCorpo.value=e.sacCorpo||'';
-    toggleCamposSAC(); }
   const ps=DB.pedidos.filter(p=>p.empId===empAtual&&!p.cancelado);
   const hojeRef=new Date();
   const mesIdx=hojeRef.getMonth();
@@ -4910,23 +4894,6 @@ function toggleCamposSAC(){
   if(wE) wE.style.display=canal==='whatsapp'?'none':'';
   if(wF) wF.style.display=canal==='whatsapp'?'':'none';
 }
-function salvarCfgSAC(){
-  var e=DB.empresas.find(function(x){return x.id===empAtual;});
-  if(!e){ toast('Empresa não encontrada'); return; }
-  var canal=document.getElementById('emp-sac-canal')?.value||'email';
-  var email=document.getElementById('emp-sac-email')?.value||'';
-  var fone=document.getElementById('emp-sac-fone')?.value||'';
-  if(canal==='whatsapp'&&String(fone).replace(/\D/g,'').length<10){ toast('Informe o telefone do SAC (WhatsApp) com DDD.'); return; }
-  if(canal!=='whatsapp'&&!String(email).trim()){ toast('Informe o e-mail do SAC ou escolha o canal WhatsApp.'); return; }
-  e.sacCanal=canal;
-  e.sac=String(email).trim();
-  e.sacFone=String(fone).trim();
-  e.sacAssunto=String(document.getElementById('emp-sac-assunto')?.value||'').trim();
-  e.sacCorpo=String(document.getElementById('emp-sac-corpo')?.value||'').trim();
-  var elModal=document.getElementById('emp-sac'); if(elModal) elModal.value=e.sac;
-  salvarDB();
-  toast('✅ Configuração de SAC salva para '+e.nome+'!');
-}
 function enviarSAC(pedId){
   const p=DB.pedidos.find(x=>x.id===pedId);
   if(!p){toast('Pedido não encontrado');return;}
@@ -4937,12 +4904,12 @@ function enviarSAC(pedId){
   const corpo=_sacAplicarTpl(e.sacCorpo||'Olá! Referente a NF {nf} - Cliente {cliente}, segue item para análise.',p,c,e);
   if(e.sacCanal==='whatsapp'){
     const telSAC=String(e.sacFone||'').replace(/\D/g,'');
-    if(telSAC.length<10){toast('Cadastre o telefone do SAC (WhatsApp) em Dashboard da Empresa → Configuração de SAC.');return;}
+    if(telSAC.length<10){toast('Cadastre o telefone do SAC (WhatsApp) em Editar Empresa → Configuração de SAC.');return;}
     abrirWhatsApp(telSAC, corpo);
     toast('Abrindo conversa com o SAC no WhatsApp…');
     return;
   }
-  if(!e.sac){toast('Cadastre o e-mail/canal do SAC em Dashboard da Empresa → Configuração de SAC.');return;}
+  if(!e.sac){toast('Cadastre o e-mail/canal do SAC em Editar Empresa → Configuração de SAC.');return;}
   let mailto='mailto:'+e.sac+'?subject='+encodeURIComponent(assunto)+'&body='+encodeURIComponent(corpo);
   if(c?.email) mailto+='&cc='+encodeURIComponent(c.email);
   const a=document.createElement('a'); a.href=mailto; document.body.appendChild(a); a.click(); document.body.removeChild(a);
@@ -6119,7 +6086,12 @@ function abrirModalEditEmpresa(id){
   document.getElementById('emp-nome').value    = e.nome||'';
   document.getElementById('emp-seg').value     = e.seg||'';
   document.getElementById('emp-cnpj').value    = e.cnpj||'';
-  document.getElementById('emp-sac').value     = e.sac||'';
+  { var _mSacCanal=document.getElementById('emp-sac-canal'); if(_mSacCanal) _mSacCanal.value=e.sacCanal||'email';
+    var _mSacEmail=document.getElementById('emp-sac-email'); if(_mSacEmail) _mSacEmail.value=e.sac||'';
+    var _mSacFone=document.getElementById('emp-sac-fone'); if(_mSacFone) _mSacFone.value=e.sacFone||'';
+    var _mSacAssunto=document.getElementById('emp-sac-assunto'); if(_mSacAssunto) _mSacAssunto.value=e.sacAssunto||'';
+    var _mSacCorpo=document.getElementById('emp-sac-corpo'); if(_mSacCorpo) _mSacCorpo.value=e.sacCorpo||'';
+    toggleCamposSAC(); }
   document.getElementById('emp-com').value     = e.com||'';
   document.getElementById('emp-meta').value    = e.meta||'';
   document.getElementById('emp-metafat').value = e.metaFat||'';
@@ -6137,7 +6109,11 @@ function salvarEmpresa(){
     nome,
     seg:document.getElementById('emp-seg').value,
     cnpj:document.getElementById('emp-cnpj').value,
-    sac:document.getElementById('emp-sac').value.trim(),
+    sac:(document.getElementById('emp-sac-email')?.value||document.getElementById('emp-sac')?.value||'').trim(),
+    sacCanal:document.getElementById('emp-sac-canal')?.value||'email',
+    sacFone:String(document.getElementById('emp-sac-fone')?.value||'').trim(),
+    sacAssunto:String(document.getElementById('emp-sac-assunto')?.value||'').trim(),
+    sacCorpo:String(document.getElementById('emp-sac-corpo')?.value||'').trim(),
     cor:document.getElementById('emp-cor').value,
     com:parseFloat(document.getElementById('emp-com').value)||3,
     meta:parseFloat(document.getElementById('emp-meta').value)||100000,
