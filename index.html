@@ -618,22 +618,24 @@ if('serviceWorker' in navigator){
     <div class="pa">
       <input class="fi" id="busca-ped" style="width:150px;padding:5px 10px;font-size:12px" placeholder="Buscar nº, cliente, NF..." oninput="renderEmpPed()">
       <select class="fi" id="fil-ano-ped" style="width:90px;padding:5px 9px;font-size:12px" onchange="renderEmpPed()"></select>
-      <select class="fi" id="fil-status-ped" style="width:120px;padding:5px 9px;font-size:12px" onchange="renderEmpPed()">
-        <option value="">Todos status</option>
-        <option value="aberto">Em aberto</option>
-        <option value="faturado">Faturados</option>
-        <option value="pago">Pagos</option>
-        <option value="jd">Jurídico</option>
-      </select>
       <div style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--t3)">
         <span>De</span>
         <input type="date" class="fi" id="fil-data-ini-ped" style="width:128px;padding:5px 7px;font-size:11px" onchange="renderEmpPed()">
         <span>até</span>
         <input type="date" class="fi" id="fil-data-fim-ped" style="width:128px;padding:5px 7px;font-size:11px" onchange="renderEmpPed()">
+        <label style="display:flex;align-items:center;gap:3px;cursor:pointer;color:var(--t1)" title="Incluir pela data do pedido"><input type="checkbox" id="fil-ped-periodo" checked onchange="renderEmpPed()"> Ped</label>
+        <label style="display:flex;align-items:center;gap:3px;cursor:pointer;color:var(--t1)" title="Incluir pela data de faturamento"><input type="checkbox" id="fil-fat-periodo" checked onchange="renderEmpPed()"> Fat</label>
         <button class="btn bs" style="padding:5px 7px" onclick="limparFiltroDataPed()" title="Limpar período"><i class="ti ti-x"></i></button>
       </div>
-      <button class="btn bs" onclick="om('mImpPed')"><i class="ti ti-file-spreadsheet"></i> Importar</button>
-      <button class="btn bs" onclick="exportarPedidos()"><i class="ti ti-download"></i> Exportar</button>
+      <div style="position:relative">
+        <button class="btn bs" onclick="toggleMenuImpExp(event)"><i class="ti ti-exchange"></i> Importar/Exportar <i class="ti ti-chevron-down" style="font-size:10px"></i></button>
+        <div id="menu-imp-exp" style="display:none;position:absolute;right:0;top:38px;background:var(--s2);border:1px solid var(--bdr);border-radius:8px;padding:5px;z-index:300;min-width:210px;box-shadow:0 8px 28px rgba(0,0,0,.35)">
+          <div class="ci" onclick="fecharMenuImpExp();om('mImpPed')"><i class="ti ti-file-spreadsheet"></i> Importar pedidos</div>
+          <div class="ci" onclick="fecharMenuImpExp();exportarPedidos(false)"><i class="ti ti-filter"></i> Exportar filtrados</div>
+          <div class="ci" onclick="fecharMenuImpExp();exportarPedidos(true)"><i class="ti ti-checks"></i> Exportar selecionados</div>
+          <div class="ci" onclick="fecharMenuImpExp();exportarPedidos('todos')"><i class="ti ti-download"></i> Exportar todos da empresa</div>
+        </div>
+      </div>
       <button class="btn bs" onclick="toggleColMenu('col-menu-ped')" title="Escolher colunas"><i class="ti ti-columns"></i></button>
       <button class="btn bp" onclick="om('mPed')"><i class="ti ti-plus"></i> Novo</button>
     </div>
@@ -643,6 +645,8 @@ if('serviceWorker' in navigator){
         <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;color:var(--t1)"><input type="checkbox" checked onchange="toggleColPed('Data',this.checked)"> Data</label>
         <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;color:var(--t1)"><input type="checkbox" checked onchange="toggleColPed('Nº Pedido',this.checked)"> Nº Pedido</label>
         <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;color:var(--t1)"><input type="checkbox" checked onchange="toggleColPed('Cliente',this.checked)"> Cliente</label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;color:var(--t1)"><input type="checkbox" checked onchange="toggleColPed('CNPJ',this.checked)"> CNPJ</label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;color:var(--t1)"><input type="checkbox" checked onchange="toggleColPed('Rede',this.checked)"> Rede</label>
         <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;color:var(--t1)"><input type="checkbox" checked onchange="toggleColPed('Valor',this.checked)"> Valor</label>
         <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;color:var(--t1)"><input type="checkbox" checked onchange="toggleColPed('Desconto',this.checked)"> Desconto</label>
         <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;color:var(--t1)"><input type="checkbox" checked onchange="toggleColPed('Parcelas',this.checked)"> Parcelas</label>
@@ -671,7 +675,7 @@ if('serviceWorker' in navigator){
       <div style="flex:3;background:rgba(16,185,129,.08);padding:3px 0;text-align:center;font-size:10px;font-weight:700;color:var(--grn)">FATURAMENTO</div>
       <div style="flex:6;background:rgba(139,92,246,.08);border-radius:0 6px 6px 0;padding:3px 0;text-align:center;font-size:10px;font-weight:700;color:var(--acc2)">PAGAMENTOS</div>
     </div>
-    <table><thead><tr><th><input type="checkbox" id="ped-cb-all" onchange="bulkSelTodos(this)"></th><th class="th-sort col-ped-Data" onclick="ordenar('eped','dt')">Data <i class="ti ti-arrows-sort sort-ic"></i></th><th class="th-sort col-ped-Num" onclick="ordenar('eped','num')">Nº <i class="ti ti-arrows-sort sort-ic"></i></th><th class="th-sort col-ped-Cliente" onclick="ordenar('eped','cliente')">Cliente <i class="ti ti-arrows-sort sort-ic"></i></th><th class="th-sort col-ped-Valor" onclick="ordenar('eped','val')">Valor <i class="ti ti-arrows-sort sort-ic"></i></th><th class="col-ped-Desconto">Desc%</th><th class="col-ped-Parcelas">Parc</th><th class="col-ped-Comissao">Com%</th><th class="th-sort col-ped-DataFat" onclick="ordenar('eped','dtFat')">Dt.Fat <i class="ti ti-arrows-sort sort-ic"></i></th><th class="th-sort col-ped-NF" onclick="ordenar('eped','nf')">NF <i class="ti ti-arrows-sort sort-ic"></i></th><th class="th-sort col-ped-VlFaturado" onclick="ordenar('eped','valfat')">Vl.Fat <i class="ti ti-arrows-sort sort-ic"></i></th><th class="col-ped-Diferenca" title="Valor do pedido menos valor já faturado">Diferença</th><th class="col-ped-FaturadoNF">Fat?</th><th class="th-sort col-ped-Origem" onclick="ordenar('eped','tipo')">Tipo <i class="ti ti-arrows-sort sort-ic"></i></th><th class="col-ped-OBS" style="max-width:130px">OBS</th><th></th></tr></thead><tbody id="tb-eped"></tbody></table>
+    <table><thead><tr><th><input type="checkbox" id="ped-cb-all" onchange="bulkSelTodos(this)"></th><th class="th-sort col-ped-Data" onclick="ordenar('eped','dt')">Data <i class="ti ti-arrows-sort sort-ic"></i></th><th class="th-sort col-ped-Num" onclick="ordenar('eped','num')">Nº <i class="ti ti-arrows-sort sort-ic"></i></th><th class="th-sort col-ped-Cliente" onclick="ordenar('eped','cliente')">Cliente <i class="ti ti-arrows-sort sort-ic"></i></th><th class="th-sort col-ped-CNPJ" onclick="ordenar('eped','cnpj')">CNPJ <i class="ti ti-arrows-sort sort-ic"></i></th><th class="th-sort col-ped-Rede" onclick="ordenar('eped','rede')">Rede <i class="ti ti-arrows-sort sort-ic"></i></th><th class="th-sort col-ped-Valor" onclick="ordenar('eped','val')">Valor <i class="ti ti-arrows-sort sort-ic"></i></th><th class="col-ped-Desconto">Desc%</th><th class="col-ped-Parcelas">Parc</th><th class="col-ped-Comissao">Com%</th><th class="th-sort col-ped-DataFat" onclick="ordenar('eped','dtFat')">Dt.Fat <i class="ti ti-arrows-sort sort-ic"></i></th><th class="th-sort col-ped-NF" onclick="ordenar('eped','nf')">NF <i class="ti ti-arrows-sort sort-ic"></i></th><th class="th-sort col-ped-VlFaturado" onclick="ordenar('eped','valfat')">Vl.Fat <i class="ti ti-arrows-sort sort-ic"></i></th><th class="col-ped-Diferenca" title="Valor do pedido menos valor já faturado">Diferença</th><th class="col-ped-FaturadoNF">Fat?</th><th class="th-sort col-ped-Origem" onclick="ordenar('eped','tipo')">Tipo <i class="ti ti-arrows-sort sort-ic"></i></th><th class="col-ped-OBS" style="max-width:130px">OBS</th><th></th></tr></thead><tbody id="tb-eped"></tbody></table>
     <div style="margin-top:9px;padding-top:9px;border-top:1px solid var(--bdr);display:flex;gap:14px;font-size:11px;flex-wrap:wrap">
       <span style="display:flex;align-items:center;gap:4px"><span style="width:11px;height:11px;border-radius:2px;background:rgba(16,185,129,.2);border:1px solid var(--grn);display:inline-block"></span>Pago</span>
       <span style="display:flex;align-items:center;gap:4px"><span style="width:11px;height:11px;border-radius:2px;background:rgba(245,158,11,.2);border:1px solid var(--org);display:inline-block"></span>Atenção</span>
@@ -4564,6 +4568,14 @@ Os pedidos relacionados também serão removidos.`))return;
 }
 
 // ══ EMP PEDIDOS ══
+function _pedNoPeriodo(p, ini, fim, usarPed, usarFat){
+  if(!ini&&!fim) return true;
+  if(!usarPed&&!usarFat) return true; // nenhum check marcado = periodo desativado
+  var ok=false;
+  if(usarPed&&p.dt&&(!ini||p.dt>=ini)&&(!fim||p.dt<=fim)) ok=true;
+  if(usarFat&&p.dtFat&&(!ini||p.dtFat>=ini)&&(!fim||p.dtFat<=fim)) ok=true;
+  return ok;
+}
 function renderEmpPed(){
   const e=DB.empresas.find(x=>x.id===empAtual);
   if(!e)return;
@@ -4584,7 +4596,6 @@ function renderEmpPed(){
 
   // Filtros
   const busca=(document.getElementById('busca-ped')?.value||'').toLowerCase();
-  const statusF=document.getElementById('fil-status-ped')?.value||'';
   let ps=DB.pedidos.filter(p=>p.empId===empAtual&&!p.cancelado);
 
   // Filtro de ano (padrão: ano vigente)
@@ -4594,16 +4605,12 @@ function renderEmpPed(){
     const c=DB.clientes.find(x=>x.id===p.cliId);
     return p.num?.toLowerCase().includes(busca)||c?.rs?.toLowerCase().includes(busca)||p.nf?.toLowerCase().includes(busca);
   });
-  if(statusF==='aberto') ps=ps.filter(p=>!p.dtFat);
-  else if(statusF==='faturado') ps=ps.filter(p=>p.dtFat&&!(p.pays||[]).every(x=>x==='pg'));
-  else if(statusF==='pago') ps=ps.filter(p=>(p.pays||[]).length&&(p.pays||[]).every(x=>x==='pg'));
-  else if(statusF==='jd') ps=ps.filter(p=>(p.pays||[]).includes('jd'));
-
-  // Filtro por período (data do pedido)
+  // Filtro por período: Ped (data do pedido) e/ou Fat (data de faturamento), conforme os checks
   const dataIni=document.getElementById('fil-data-ini-ped')?.value||'';
   const dataFim=document.getElementById('fil-data-fim-ped')?.value||'';
-  if(dataIni) ps=ps.filter(p=>p.dt && p.dt>=dataIni);
-  if(dataFim) ps=ps.filter(p=>p.dt && p.dt<=dataFim);
+  const usarPedPer=document.getElementById('fil-ped-periodo')?.checked!==false;
+  const usarFatPer=document.getElementById('fil-fat-periodo')?.checked!==false;
+  if(dataIni||dataFim) ps=ps.filter(p=>_pedNoPeriodo(p,dataIni,dataFim,usarPedPer,usarFatPer));
 
   // Ordenação (padrão: data do pedido, mais recente primeiro)
   if(!sortState.eped) sortState.eped={campo:'dt',dir:'desc'};
@@ -4617,6 +4624,14 @@ function renderEmpPed(){
         case 'cliente':
           va=(DB.clientes.find(function(x){return x.id===a.cliId;})||{}).rs;
           vb=(DB.clientes.find(function(x){return x.id===b.cliId;})||{}).rs;
+          break;
+        case 'cnpj':
+          va=(DB.clientes.find(function(x){return x.id===a.cliId;})||{}).cnpj;
+          vb=(DB.clientes.find(function(x){return x.id===b.cliId;})||{}).cnpj;
+          break;
+        case 'rede':
+          va=(DB.clientes.find(function(x){return x.id===a.cliId;})||{}).rede;
+          vb=(DB.clientes.find(function(x){return x.id===b.cliId;})||{}).rede;
           break;
         case 'val': va=a.val; vb=b.val; break;
         case 'dtFat': va=a.dtFat; vb=b.dtFat; break;
@@ -4646,6 +4661,7 @@ function renderEmpPed(){
   if(totCard) totCard.innerHTML=_pedTotaisGeralHTML;
 
   document.getElementById('tb-eped').innerHTML=buildPedTabela(ps,false);
+  aplicarColunasPed();
   atualizarBadgesSidebar();
   atualizarIconesOrdenacao('eped');
   bulkLimparSelecao();
@@ -4734,6 +4750,8 @@ function buildPedTabela(ps,mini){
       ${mini||cv['Data']===false?'':`<td>${fmtD(p.dt)}</td>`}
       ${mini||cv['Nº Pedido']===false?'':`<td><span class="lnk" style="color:var(--acc);font-weight:700" onclick="verPedido('${p.id}')" title="Visualizar pedido">${p.num||'—'}</span></td>`}
       ${mini||cv['Cliente']===false?'':`<td><span class="lnk" onclick="abrirCli('${p.cliId}','${mini?'clidet':'eped'}')">${esc(c?.rs||'—')}</span></td>`}
+      ${mini||cv['CNPJ']===false?'':`<td style="font-size:11px">${esc(c?.cnpj||'—')}</td>`}
+      ${mini||cv['Rede']===false?'':`<td>${c?.rede?`<span class="b b-b" style="font-size:9px" title="${esc(c.rede)}">${esc(c.rede.length>18?c.rede.slice(0,18)+'...':c.rede)}</span>`:'<span style="color:var(--t3)">—</span>'}</td>`}
       ${mini||cv['Valor']===false?'':`<td title="Valor do pedido: ${fmt(p.val)}${p.desc?' — Desconto: '+p.desc+'%':''}">${fmt(valFinal)}</td>`}
       ${mini||cv['Desconto']===false?'':`<td>${p.desc||0}%</td>`}
       ${mini||cv['Parcelas']===false?'':`<td>${p.parc||1}x</td>`}
@@ -4837,9 +4855,28 @@ function verPedido(id){
 // ══ SELETOR DE COLUNAS ══
 var colVisivel = {
   cli: {Cidade:true,Contato:true,Celular:true,Segmento:true,Empresa:true,'Últ. fat.':true,Dias:true,'Situação':true},
-  ped: {Data:true,'Nº Pedido':true,Cliente:true,Valor:true,Desconto:true,Parcelas:true,'Comissão%':true,'Data Fat.':true,NF:true,'Vl. Faturado':true,'Diferença':true,'Faturado com NF':true,Origem:true,OBS:true},
+  ped: {Data:true,'Nº Pedido':true,Cliente:true,CNPJ:true,Rede:true,Valor:true,Desconto:true,Parcelas:true,'Comissão%':true,'Data Fat.':true,NF:true,'Vl. Faturado':true,'Diferença':true,'Faturado com NF':true,Origem:true,OBS:true},
   com: {'Vl. Faturado':true,'Com%':true,'Total a Receber':true,Parcelas:true,Status:true}
 };
+// Persistência da seleção de colunas (vale ao fechar/reabrir o sistema)
+function salvarColVisivel(){ try{ localStorage.setItem('repcrm_colvisivel', JSON.stringify(colVisivel)); }catch(e){} }
+function carregarColVisivel(){
+  try{
+    var s=JSON.parse(localStorage.getItem('repcrm_colvisivel')||'null');
+    if(s) Object.keys(colVisivel).forEach(function(g){ if(s[g]&&typeof s[g]==='object') Object.assign(colVisivel[g], s[g]); });
+  }catch(e){}
+}
+carregarColVisivel();
+function aplicarColunasPed(){
+  var mapaPed={'Data':'col-ped-Data','Nº Pedido':'col-ped-Num','Cliente':'col-ped-Cliente','CNPJ':'col-ped-CNPJ','Rede':'col-ped-Rede','Valor':'col-ped-Valor','Desconto':'col-ped-Desconto','Parcelas':'col-ped-Parcelas','Comissão%':'col-ped-Comissao','Data Fat.':'col-ped-DataFat','NF':'col-ped-NF','Vl. Faturado':'col-ped-VlFaturado','Diferença':'col-ped-Diferenca','Faturado com NF':'col-ped-FaturadoNF','Origem':'col-ped-Origem','OBS':'col-ped-OBS'};
+  Object.entries(mapaPed).forEach(function(pr){
+    document.querySelectorAll('.'+pr[1]).forEach(function(el){ el.style.display=colVisivel.ped[pr[0]]===false?'none':''; });
+  });
+  document.querySelectorAll('#col-menu-ped input[type=checkbox]').forEach(function(cb){
+    var m=(cb.getAttribute('onchange')||'').match(/toggleColPed\('([^']+)'/);
+    if(m) cb.checked=colVisivel.ped[m[1]]!==false;
+  });
+}
 // Cache do resumo geral (não-selecionado) do card de totais de Pedidos —
 // ver comentário em renderEmpPed()/bulkAtualizarBarra().
 var _pedTotaisGeralHTML='';
@@ -4851,8 +4888,18 @@ function toggleColMenu(id){
   el.style.display = el.style.display==='none'||el.style.display===''?'block':'none';
   colMenuAberto = el.style.display==='block'?id:null;
 }
+function toggleMenuImpExp(e){
+  if(e) e.stopPropagation();
+  var m=document.getElementById('menu-imp-exp'); if(!m) return;
+  m.style.display=(m.style.display==='none'||m.style.display==='')?'block':'none';
+}
+function fecharMenuImpExp(){ var m=document.getElementById('menu-imp-exp'); if(m) m.style.display='none'; }
+document.addEventListener('click', function(e){
+  if(!e.target.closest||!e.target.closest('#menu-imp-exp')) fecharMenuImpExp();
+});
 function toggleColCli(col,vis){
   colVisivel.cli[col]=vis;
+  salvarColVisivel();
   aplicarColunasCLI();
   renderCli();
 }
@@ -4864,11 +4911,12 @@ function aplicarColunasCLI(){
 }
 function toggleColPed(col,vis){
   colVisivel.ped[col]=vis;
+  salvarColVisivel();
   // Além de re-renderizar o corpo da tabela (que já omite a célula da coluna
   // desmarcada), esconde também o cabeçalho correspondente — sem isso, o
   // <th> ficava sempre visível e as colunas desalinhavam quando uma era
   // ocultada. É o mesmo padrão já usado em toggleColCom().
-  var mapaPed={'Data':'col-ped-Data','Nº Pedido':'col-ped-Num','Cliente':'col-ped-Cliente','Valor':'col-ped-Valor','Desconto':'col-ped-Desconto','Parcelas':'col-ped-Parcelas','Comissão%':'col-ped-Comissao','Data Fat.':'col-ped-DataFat','NF':'col-ped-NF','Vl. Faturado':'col-ped-VlFaturado','Diferença':'col-ped-Diferenca','Faturado com NF':'col-ped-FaturadoNF','Origem':'col-ped-Origem','OBS':'col-ped-OBS'};
+  var mapaPed={'Data':'col-ped-Data','Nº Pedido':'col-ped-Num','Cliente':'col-ped-Cliente','CNPJ':'col-ped-CNPJ','Rede':'col-ped-Rede','Valor':'col-ped-Valor','Desconto':'col-ped-Desconto','Parcelas':'col-ped-Parcelas','Comissão%':'col-ped-Comissao','Data Fat.':'col-ped-DataFat','NF':'col-ped-NF','Vl. Faturado':'col-ped-VlFaturado','Diferença':'col-ped-Diferenca','Faturado com NF':'col-ped-FaturadoNF','Origem':'col-ped-Origem','OBS':'col-ped-OBS'};
   if(mapaPed[col]){
     document.querySelectorAll('.'+mapaPed[col]).forEach(function(el){ el.style.display=vis?'':'none'; });
   }
@@ -4876,6 +4924,7 @@ function toggleColPed(col,vis){
 }
 function toggleColCom(col,vis){
   colVisivel.com[col]=vis;
+  salvarColVisivel();
   const mapa={'Vl. Faturado':'col-com-Vl-Faturado','Com%':'col-com-Com','Total a Receber':'col-com-Total-Receber','Parcelas':'col-com-Parcelas','Status':'col-com-Status'};
   if(mapa[col]){
     document.querySelectorAll('.'+mapa[col]).forEach(el=>{ el.style.display=vis?'':'none'; });
@@ -9142,12 +9191,33 @@ function exportarTudo(){
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Clientes');
   XLSX.writeFile(wb,'relatorio_clientes.xlsx');toast('Relatório exportado!');
 }
-function exportarPedidos(){
-  const ps=DB.pedidos.filter(p=>p.empId===empAtual);
-  const data=ps.map(p=>({Pedido:p.num,Data:p.dt,Cliente:DB.clientes.find(c=>c.id===p.cliId)?.rs||'',Valor:p.val,Desconto:p.desc,Parcelas:p.parc,Comissao:p.com,DtFat:p.dtFat||'',NF:p.nf||'',ValorFat:p.valfat,ComissaoTotal:((p.valfat||0)*(p.com||3)/100).toFixed(2)}));
+function _pedidosParaExportar(modo, idsSel, idsVisiveis){
+  if(modo===true) return DB.pedidos.filter(function(p){return idsSel.indexOf(p.id)>=0;});
+  if(modo==='todos') return DB.pedidos.filter(function(p){return p.empId===empAtual;});
+  if(idsVisiveis&&idsVisiveis.length) return idsVisiveis.map(function(id){return DB.pedidos.find(function(p){return p.id===id;});}).filter(Boolean);
+  return DB.pedidos.filter(function(p){return p.empId===empAtual&&!p.cancelado;});
+}
+function exportarPedidos(modo){
+  var ps, rotulo;
+  if(modo===true){
+    var ids=[...document.querySelectorAll('.ped-cb:checked')].map(function(cb){return cb.dataset.pedid;});
+    if(!ids.length){ toast('Selecione ao menos um pedido (caixinha da linha) para exportar selecionados.'); return; }
+    ps=_pedidosParaExportar(true,ids,[]); rotulo='selecionados';
+  } else if(modo==='todos'){
+    ps=_pedidosParaExportar('todos',[],[]); rotulo='todos';
+  } else {
+    var visIds=[...document.querySelectorAll('#tb-eped .ped-cb')].map(function(cb){return cb.dataset.pedid;});
+    ps=_pedidosParaExportar(false,[],visIds); rotulo='filtrados';
+  }
+  if(!ps.length){ toast('Nenhum pedido para exportar.'); return; }
+  const data=ps.map(function(p){
+    const c=DB.clientes.find(function(x){return x.id===p.cliId;});
+    return {Pedido:p.num,Data:p.dt,Cliente:c?.rs||'',CNPJ:c?.cnpj||'',Rede:c?.rede||'',Valor:p.val,Desconto:p.desc,Parcelas:p.parc,Comissao:p.com,DtFat:p.dtFat||'',NF:p.nf||'',ValorFat:p.valfat,Transportadora:p.transp||'',CodRastreio:p.cod||'',ComissaoTotal:((p.valfat||0)*(p.com||3)/100).toFixed(2)};
+  });
   const ws=XLSX.utils.json_to_sheet(data);
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Pedidos');
-  XLSX.writeFile(wb,`pedidos_${nomeEmp(empAtual)}.xlsx`);toast('Pedidos exportados!');
+  XLSX.writeFile(wb,`pedidos_${nomeEmp(empAtual)}_${rotulo}.xlsx`);
+  toast(ps.length+' pedido(s) exportado(s) ('+rotulo+')!');
 }
 function exportarComissoes(){
   const ps=DB.pedidos.filter(p=>p.empId===empAtual);
