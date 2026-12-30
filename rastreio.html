@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RepCRM — Consultar meu pedido</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,'Segoe UI',Roboto,sans-serif;background:#eef1f5;color:#1e293b;min-height:100vh;display:flex;flex-direction:column}
+  header{background:#fff;border-bottom:1px solid #dde4ec;padding:14px 18px;display:flex;align-items:center;gap:10px}
+  .logo{width:34px;height:34px;border-radius:9px;background:#1d3557;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800}
+  header b{color:#1d3557;font-size:16px}
+  header span{color:#64748b;font-size:12px;display:block}
+  main{flex:1;width:100%;max-width:520px;margin:0 auto;padding:20px 16px 30px}
+  .card{background:#fff;border:1px solid #dde4ec;border-radius:14px;padding:20px;margin-bottom:14px}
+  h1{font-size:20px;color:#1d3557;margin-bottom:6px}
+  .sub{color:#64748b;font-size:13px;line-height:1.5;margin-bottom:16px}
+  label{display:block;font-size:12px;font-weight:700;color:#52627a;margin-bottom:5px;text-transform:uppercase;letter-spacing:.4px}
+  .fg{margin-bottom:14px}
+  select,input{width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:12px;font-size:16px;background:#fff;color:#1e293b}
+  button{width:100%;border:none;border-radius:11px;padding:13px;font-size:16px;font-weight:800;cursor:pointer;background:#2563eb;color:#fff}
+  button:hover{background:#1d4fd0}
+  .res{font-size:14px;line-height:1.55;color:#334155}
+  .res .info{background:#f1f5f9;border-radius:10px;padding:12px;margin-bottom:12px}
+  .res .row{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid #e2e8f0}
+  .res .row span:first-child{color:#64748b;font-size:12px}
+  .res .row b{text-align:right}
+  .fase{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid #eef2f6}
+  .fase .dt{color:#64748b;font-size:12px;min-width:118px}
+  .erro{color:#b42318}
+  .ok{color:#047857;font-weight:700}
+  footer{padding:14px;text-align:center;color:#94a3b8;font-size:11px;line-height:1.5}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">R</div>
+  <div><b>RepCRM</b><span>Consulta de entrega</span></div>
+</header>
+<main>
+  <div class="card">
+    <h1>Consultar meu pedido</h1>
+    <p class="sub">Informe a transportadora e os dados da nota para acompanhar a entrega. Nenhum dado fica gravado — a consulta é feita direto na transportadora.</p>
+    <form id="frm" onsubmit="return consultar(event)">
+      <div class="fg">
+        <label for="transp">Transportadora</label>
+        <select id="transp" onchange="ajustarCampos()">
+          <option value="trd">TRD Transportes</option>
+          <option value="rodonaves">Rodonaves</option>
+          <option value="correios">Correios</option>
+        </select>
+      </div>
+      <div class="fg" id="wrap-cnpj">
+        <label for="cnpj">CPF / CNPJ do destinatário</label>
+        <input id="cnpj" inputmode="numeric" autocomplete="off" placeholder="00.000.000/0001-00">
+      </div>
+      <div class="fg" id="wrap-nf">
+        <label for="nf">Número da Nota Fiscal</label>
+        <input id="nf" inputmode="numeric" autocomplete="off" placeholder="Ex: 214548">
+      </div>
+      <div class="fg" id="wrap-cod" style="display:none">
+        <label for="cod">Código de rastreio</label>
+        <input id="cod" autocomplete="off" placeholder="Ex: BR000000000BR">
+      </div>
+      <button type="submit" id="btn">Consultar rastreio</button>
+    </form>
+  </div>
+  <div class="card res" id="resultado" style="display:none"></div>
+</main>
+<footer>Consulte sempre pelos canais oficiais da transportadora.<br>RepCRM — acompanhamento de entregas dos seus pedidos.</footer>
+<script>
+function $(id){ return document.getElementById(id); }
+function esc(t){ return String(t==null?'':t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+function ajustarCampos(){
+  var t=$('transp').value;
+  $('wrap-cnpj').style.display=t==='correios'?'none':'';
+  $('wrap-nf').style.display=t==='correios'?'none':'';
+  $('wrap-cod').style.display=t==='correios'?'':'none';
+}
+function mostrar(html){
+  var r=$('resultado'); r.style.display=''; r.innerHTML=html;
+}
+async function consultarTRD(cnpj, nf){
+  mostrar('Consultando a transportadora…');
+  var resp=await fetch('https://platform.senior.com.br/t/senior.com.br/bridge/1.0/anonymous/rest/tms/tck/actions/externalTenantConsultaTracking',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','x-tenant':'trdtransportes','x-tenantdomain':'trdtransportes.com.br','externaluser':'true'},
+    body:JSON.stringify({documento:nf,inscricaoFiscal:cnpj,somenteFasesExecutadas:false,pageRequest:{offset:0,size:10}})
+  });
+  if(!resp.ok) throw new Error('HTTP '+resp.status);
+  var data=await resp.json();
+  var lista=(data&&data.listaTracking)||[];
+  if(!lista.length){ mostrar('<span class="erro">Nenhum rastreio encontrado para esta NF com este CNPJ.</span>'); return; }
+  var item=lista[0], trk=item.tracking||{};
+  var fases=(item.listaTrackingFase||[]).filter(function(f){return f.executada;}).sort(function(a,b){return (a.sequencia||0)-(b.sequencia||0);});
+  var html='<div class="info">'
+    +'<div class="row"><span>Situação</span><b>'+esc((trk.situacao&&trk.situacao.descricao)||'—')+'</b></div>'
+    +'<div class="row"><span>Código</span><b>'+esc(trk.codigo||'—')+'</b></div>'
+    +'<div class="row"><span>Previsão de entrega</span><b>'+(trk.dataPrevisaoEntrega?esc(String(trk.dataPrevisaoEntrega).slice(0,10).split('-').reverse().join('/')):'—')+'</b></div>'
+    +'<div class="row"><span>Emitente</span><b>'+esc(trk.nomeCliente||'—')+'</b></div>'
+    +'</div>';
+  if(fases.length){
+    html+='<div style="font-weight:800;color:#1d3557;margin-bottom:6px">Linha do tempo</div>';
+    fases.forEach(function(f){
+      var dt=f.dataExecucao?new Date(f.dataExecucao).toLocaleString('pt-BR'):'—';
+      html+='<div class="fase"><span class="dt">'+esc(dt)+'</span><span><b>'+esc((f.fase&&f.fase.descricao)||'')+'</b>'+(f.observacao?' — '+esc(f.observacao):'')+'</span></div>';
+    });
+  }
+  mostrar(html);
+}
+function consultar(e){
+  if(e) e.preventDefault();
+  var t=$('transp').value;
+  var cnpj=($('cnpj').value||'').replace(/\D/g,'');
+  var nf=($('nf').value||'').replace(/\D/g,'');
+  var cod=($('cod').value||'').trim();
+  try{
+    if(t==='correios'){
+      if(!cod){ mostrar('<span class="erro">Informe o código de rastreio dos Correios.</span>'); return false; }
+      location.href='https://www.correios.com.br/rastreamento?objetos='+encodeURIComponent(cod);
+      return false;
+    }
+    if(t==='rodonaves'){
+      if(cnpj.length<11){ mostrar('<span class="erro">Informe um CPF/CNPJ válido do destinatário.</span>'); return false; }
+      if(!nf){ mostrar('<span class="erro">Informe o número da NF.</span>'); return false; }
+      location.href='https://rodonaves.com.br/rastreio-de-mercadoria?rastreiemercadoria=2&cpfcnpj='+encodeURIComponent(cnpj)+'&numnf='+encodeURIComponent(nf);
+      return false;
+    }
+    // TRD (padrao): resultado dentro desta pagina
+    if(cnpj.length<11){ mostrar('<span class="erro">Informe um CPF/CNPJ válido do destinatário.</span>'); return false; }
+    if(!nf){ mostrar('<span class="erro">Informe o número da NF.</span>'); return false; }
+    consultarTRD(cnpj,nf).catch(function(err){
+      mostrar('<span class="erro">Não consegui consultar agora ('+esc(err.message||String(err))+'). Tente de novo em instantes.</span>');
+    });
+  }catch(err){
+    mostrar('<span class="erro">Não consegui consultar agora. Tente de novo em instantes.</span>');
+  }
+  return false;
+}
+// Link direto recebido por WhatsApp/e-mail: ?t=trd|rodonaves|correios&cnpj=...&nf=...&cod=...
+(function(){
+  var q=new URLSearchParams(location.search);
+  var t=(q.get('t')||'').toLowerCase();
+  if(['trd','rodonaves','correios'].indexOf(t)>=0) $('transp').value=t;
+  if(q.get('cnpj')) $('cnpj').value=q.get('cnpj');
+  if(q.get('nf')) $('nf').value=q.get('nf');
+  if(q.get('cod')) $('cod').value=q.get('cod');
+  ajustarCampos();
+  if(t==='rodonaves'&&q.get('cnpj')&&q.get('nf')){ consultar(null); return; }
+  if(t==='correios'&&q.get('cod')){ consultar(null); return; }
+  if(t==='trd'&&q.get('cnpj')&&q.get('nf')){ consultar(null); return; }
+})();
+</script>
+</body>
+</html>

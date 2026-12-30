@@ -4989,7 +4989,65 @@ function _btnRastrear(p){
   var cfg=_tipoRastreioPedido(p);
   if(!cfg) return '';
   if(cfg.rastreioTipo==='correios'&&!String(p.cod||'').trim()) return '';
-  return '<button class="btn bs" style="padding:2px 6px;font-size:10px;color:var(--cyn);border-color:var(--cyn)" onclick="rastrearPedido(\''+p.id+'\')" title="Rastrear mercadoria ('+esc(p.transp)+')"><i class="ti ti-truck-delivery"></i></button> ';
+  return _btnEnviarRastreio(p)+'<button class="btn bs" style="padding:2px 6px;font-size:10px;color:var(--cyn);border-color:var(--cyn)" onclick="rastrearPedido(\''+p.id+'\')" title="Rastrear mercadoria ('+esc(p.transp)+')"><i class="ti ti-truck-delivery"></i></button> ';
+}
+function _montarUrlRastreio(cfg,p,c){
+  var cnpjU=c?String(c.cnpj||'').replace(/\D/g,''):'';
+  var nfU=String(p.nf||'').split('-')[0].replace(/\D/g,'');
+  var tplU=String(cfg.rastreioUrl||'');
+  if(tplU.indexOf('{cnpj}')>=0&&cnpjU.length<11) return {erro:'Cliente sem CNPJ válido para rastrear nesta transportadora (cadastro do cliente).'};
+  if(tplU.indexOf('{nf}')>=0&&!nfU) return {erro:'Pedido sem número de NF para rastrear.'};
+  if(tplU.indexOf('{cod}')>=0&&!String(p.cod||'').trim()) return {erro:'Pedido sem código de rastreio para esta transportadora.'};
+  var urlT=tplU
+    .replaceAll('{cod}',encodeURIComponent(String(p.cod||'')))
+    .replaceAll('{nf}',encodeURIComponent(nfU))
+    .replaceAll('{cnpj}',encodeURIComponent(cnpjU))
+    .replaceAll('{pedido}',encodeURIComponent(String(p.num||'')));
+  if(!urlT||urlT.indexOf('{')>=0) return {erro:'Link de rastreio inválido para esta transportadora (use {cod}, {nf}, {cnpj} ou {pedido}).'};
+  return {url:urlT};
+}
+function _linkRastreioPublico(p){
+  var cfg=_tipoRastreioPedido(p);
+  if(!cfg) return null;
+  var c=DB.clientes.find(function(x){return x.id===p.cliId;});
+  var cnpj=c?String(c.cnpj||'').replace(/\D/g,''):'';
+  var nf=String(p.nf||'').split('-')[0].replace(/\D/g,'');
+  if(cfg.rastreioTipo==='correios'){
+    var cod=String(p.cod||'').trim();
+    if(!cod) return {erro:'Pedido sem código de rastreio dos Correios (campo de código do pedido).'};
+    return {url:'https://www.correios.com.br/rastreamento?objetos='+encodeURIComponent(cod)};
+  }
+  if(cfg.rastreioTipo==='url'){
+    return _montarUrlRastreio(cfg,p,c);
+  }
+  if(cfg.rastreioTipo==='senior'){
+    if(cnpj.length<11) return {erro:'Cliente sem CNPJ válido para rastrear nesta transportadora (cadastro do cliente).'};
+    if(!nf) return {erro:'Pedido sem número de NF para rastrear.'};
+    var base;
+    try{ base=(location.protocol==='file:')?'https://felipenonnenmacher.github.io/repcrm-desktop/rastreio.html':new URL('rastreio.html',location.href).href; }
+    catch(e){ base='https://felipenonnenmacher.github.io/repcrm-desktop/rastreio.html'; }
+    return {url:base+'?t=trd&cnpj='+encodeURIComponent(cnpj)+'&nf='+encodeURIComponent(nf)};
+  }
+  return null;
+}
+function _btnEnviarRastreio(p){
+  var link=_linkRastreioPublico(p);
+  if(!link||!link.url) return '';
+  var c=DB.clientes.find(function(x){return x.id===p.cliId;});
+  if(!c||String(telWpp(c)).replace(/\D/g,'').length<10) return '';
+  return '<button class="btn bs" style="padding:2px 6px;font-size:10px;color:#128c7e;border-color:#25d366" onclick="enviarLinkRastreioCliente(\''+p.id+'\')" title="Enviar link de rastreio ao cliente (WhatsApp)"><i class="ti ti-brand-whatsapp"></i></button> ';
+}
+function enviarLinkRastreioCliente(pedId){
+  var p=DB.pedidos.find(function(x){return x.id===pedId;});
+  if(!p){ toast('Pedido não encontrado'); return; }
+  var c=DB.clientes.find(function(x){return x.id===p.cliId;});
+  if(!c||String(telWpp(c)).replace(/\D/g,'').length<10){ toast('Cliente sem celular válido para WhatsApp.'); return; }
+  var link=_linkRastreioPublico(p);
+  if(!link){ toast('Rastreio não configurado para esta transportadora.'); return; }
+  if(link.erro){ toast(link.erro); return; }
+  abrirWppDireto(c.id);
+  var ta=document.getElementById('wpd-texto');
+  if(ta) ta.value='Olá '+(c.comp?c.comp+'! ':c.rs+'! ')+'Você já pode acompanhar a entrega do seu pedido:\nTransportadora: '+(p.transp||'—')+'\nNF: '+(p.nf||'—')+'\n'+link.url+'\nQualquer dúvida estou à disposição.';
 }
 async function rastrearPedido(pedId){
   var p=DB.pedidos.find(function(x){return x.id===pedId;});
@@ -5006,20 +5064,9 @@ async function rastrearPedido(pedId){
     return;
   }
   if(cfgT.rastreioTipo==='url'){
-    var cUrl=DB.clientes.find(function(x){return x.id===p.cliId;});
-    var cnpjU=cUrl?String(cUrl.cnpj||'').replace(/\D/g,''):'';
-    var nfU=String(p.nf||'').split('-')[0].replace(/\D/g,'');
-    var tplU=String(cfgT.rastreioUrl||'');
-    if(tplU.indexOf('{cnpj}')>=0&&cnpjU.length<11){ toast('Cliente sem CNPJ válido para rastrear nesta transportadora (cadastro do cliente).'); return; }
-    if(tplU.indexOf('{nf}')>=0&&!nfU){ toast('Pedido sem número de NF para rastrear.'); return; }
-    if(tplU.indexOf('{cod}')>=0&&!String(p.cod||'').trim()){ toast('Pedido sem código de rastreio para esta transportadora.'); return; }
-    var urlT=tplU
-      .replaceAll('{cod}',encodeURIComponent(String(p.cod||'')))
-      .replaceAll('{nf}',encodeURIComponent(nfU))
-      .replaceAll('{cnpj}',encodeURIComponent(cnpjU))
-      .replaceAll('{pedido}',encodeURIComponent(String(p.num||'')));
-    if(!urlT||urlT.indexOf('{')>=0){ toast('Link de rastreio inválido para esta transportadora (use {cod}, {nf}, {cnpj} ou {pedido}).'); return; }
-    window.open(urlT,'_blank');
+    var montado=_montarUrlRastreio(cfgT,p,DB.clientes.find(function(x){return x.id===p.cliId;}));
+    if(montado.erro){ toast(montado.erro); return; }
+    window.open(montado.url,'_blank');
     return;
   }
   if(cfgT.rastreioTipo!=='senior'){
@@ -5041,7 +5088,7 @@ async function rastrearPedido(pedId){
   bodyEl.innerHTML='<div style="font-size:13px;color:var(--t2);padding:6px 0">🔄 Consultando '+esc(p.transp||'')+' (NF '+esc(nf)+' · CNPJ '+esc(cnpj)+')…</div>';
   om('mTranspConfirm');
   function fecharBtn(){
-    return '<div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn bs" onclick="cm(\'mTranspConfirm\')">Fechar</button></div>';
+    return '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn bs" style="color:#128c7e;border-color:#25d366" onclick="enviarLinkRastreioCliente(\''+pedId+'\')"><i class="ti ti-brand-whatsapp"></i> Enviar link ao cliente</button><button class="btn bs" onclick="cm(\'mTranspConfirm\')">Fechar</button></div>';
   }
   try{
     var resp=await fetch('https://platform.senior.com.br/t/senior.com.br/bridge/1.0/anonymous/rest/tms/tck/actions/externalTenantConsultaTracking',{
